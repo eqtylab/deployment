@@ -32,6 +32,8 @@ class CloudsmithRenderTests(unittest.TestCase):
             str(ROOT / "charts/guardian-platform/examples/values-gateway.yaml"),
             "--set",
             "eqty-pdfgen.enabled=true",
+            "--set",
+            "eqty-skill-scanner.enabled=true",
             "--set-string",
             "auth-service.image.digest=sha256:" + "a" * 64,
             "--set-string",
@@ -93,7 +95,7 @@ class CloudsmithRenderTests(unittest.TestCase):
                 changed.add(reference)
             else:
                 self.assertEqual(customer[name], reference, name)
-        self.assertEqual(len(changed), 7)
+        self.assertEqual(len(changed), 8)
 
     def test_helm_managed_secret_has_cloudsmith_host_and_username(self):
         docs = self.render(True, True)
