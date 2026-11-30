@@ -23,6 +23,7 @@ The platform uses a microservices architecture with the following components:
 - **Integrity Service** - Rust-based service for verifiable credentials and data integrity
 - **Auth Service** - Go-based authentication and authorization service with IDP integration
 - **PDFGen** - PDF and ZIP rendering service for governance manifests
+- **Skill Scanner** - Scans uploaded agent skills with NVIDIA SkillSpector for Governance Service
 - **Control Plane** - Optional management API of the Agent Gateway
 - **LLM Gateway** - Optional signing proxy of the Agent Gateway
 - **HAProxy Ingress Controller** - Optional bundled ingress controller
@@ -412,7 +413,8 @@ value and running `helm upgrade` rolls the services that read it:
 | Deployment         | `global.secrets` entries                                               |
 | ------------------ | ---------------------------------------------------------------------- |
 | Auth Service       | `auth`, `authService`, `database`, `governanceWorker`, `keyManagement` |
-| Governance Service | `auth`, `authService`, `database`, `storage`                           |
+| Governance Service | `auth`, `authService`, `database`, `storage`, `skillScanner`           |
+| Skill Scanner      | `skillScanner`                                                         |
 | Integrity Service  | `database`, `storage`                                                  |
 | Control Plane      | `controlPlane`, `database`                                             |
 | LLM Gateway        | `controlPlane`, `database`, `llmGateway`                               |
@@ -574,6 +576,7 @@ Centralized secret configuration for all platform components:
 | global.secrets.database.keys.gatewayDsn                 | string | `"gateway-dsn"`                | Key holding the gateway DSN the Control Plane and the LLM Gateway read                                               |
 | global.secrets.controlPlane.secretName                  | string | `"platform-control-plane"`     | Control Plane registration token secret name                                                                         |
 | global.secrets.llmGateway.secretName                    | string | `"platform-llm-gateway"`       | LLM Gateway credential signer seed and plugin secret environment variables secret name                               |
+| global.secrets.skillScanner.secretName                  | string | `"platform-skill-scanner"`     | Bearer token Governance Service sends to Skill Scanner (key `token`, at least 16 characters)                         |
 | global.secrets.auth.provider                            | string | `"auth0"`                      | Auth provider (auth0, entra, or keycloak)                                                                            |
 | global.secrets.auth.auth0.secretName                    | string | `"platform-auth0"`             | Auth0 credentials secret name                                                                                        |
 | global.secrets.auth.entra.secretName                    | string | `"platform-entra"`             | Microsoft Entra ID credentials secret name                                                                           |
@@ -658,6 +661,27 @@ Manifest PDF rendering service settings. See [eqty-pdfgen/README.md](../eqty-pdf
 PDFGen is intentionally cluster-internal and does not render an Ingress.
 
 Before opting into bound signing, verify that both selected images include the [guardian#234](https://github.com/eqtylab/guardian/pull/234) contract and Auth includes the curve-correct certificates from [#233](https://github.com/eqtylab/guardian/pull/233). The chart does not select a supporting image release automatically. Empty timestamp URLs require P2's [`_signer.py` behavior](../eqty-pdfgen/README.md#prerequisites). Bound signing is independent of the key-management provider; OpenBao remains optional.
+
+### Skill Scanner Configuration
+
+Skill scanning service settings. See [eqty-skill-scanner/README.md](../eqty-skill-scanner/README.md) for complete documentation.
+
+| Key                                                    | Type   | Default | Description                                                                               |
+| ------------------------------------------------------ | ------ | ------- | ----------------------------------------------------------------------------------------- |
+| eqty-skill-scanner.enabled                             | bool   | `true`  | Enable Skill Scanner; must equal `governance-service.config.skillScanner.enabled`         |
+| eqty-skill-scanner.replicaCount                        | int    | `2`     | Number of replicas; each runs one scan at a time                                          |
+| eqty-skill-scanner.scratch.sizeLimit                   | string | `256Mi` | Size limit of the `/tmp` scratch `emptyDir`                                               |
+| eqty-skill-scanner.networkPolicy.enabled               | bool   | `false` | Allow only Governance in, and DNS plus HTTPS to the internet out                          |
+| eqty-skill-scanner.networkPolicy.osvEgress.exceptCidrs | list   | `[]`    | Pod, Service and VPC CIDRs (**required** with the policy's OSV.dev egress rule)           |
+| eqty-skill-scanner.autoscaling.enabled                 | bool   | `false` | Enable horizontal pod autoscaling                                                         |
+| governance-service.config.skillScanner.enabled         | bool   | `true`  | Set `SKILL_SCANNER_URL` and `SKILL_SCANNER_TOKEN_FILE`; no skill scan worker without them |
+
+Skill Scanner is cluster-internal and does not render an Ingress. The chart
+fails the render when `eqty-skill-scanner.enabled` and
+`governance-service.config.skillScanner.enabled` differ, or when the two read
+the token from different Secrets. Its only outbound call is the dependency
+lookup to `api.osv.dev`; where that is blocked, scans finish incomplete and
+dependency versions go to review as `unknown`.
 
 ### Governance Service Configuration
 
@@ -1448,6 +1472,28 @@ and [llm-gateway/README.md](../llm-gateway/README.md#upgrading-from-gateway-stac
 for the key maps and the steps before upgrading, including the Secret keys,
 ingress TLS, and the removed bundled PostgreSQL.
 
+### Upgrading to Skill Scanner
+
+Skill Scanner is on by default, and Governance Service mounts its bearer token
+from the `platform-skill-scanner` Secret. Before upgrading:
+
+- With `global.secrets.create: true`, set
+  `global.secrets.skillScanner.values.token` (at least 16 characters, for
+  example `openssl rand -hex 32`). Without it the render fails with a message
+  naming that key.
+- With `global.secrets.create: false`, create the Secret first, or the
+  Governance Service and Skill Scanner pods stay in `ContainerCreating` until it
+  exists:
+
+  ```bash
+  kubectl -n guardian create secret generic platform-skill-scanner \
+    --from-literal=token="$(openssl rand -hex 32)"
+  ```
+
+To leave scanning off, set both `eqty-skill-scanner.enabled: false` and
+`governance-service.config.skillScanner.enabled: false`. Published skill
+versions then wait in scanning, since no scan worker runs.
+
 ### Verify Upgrade
 
 ```bash
@@ -1457,6 +1503,8 @@ kubectl rollout status deployment/guardian-platform-guardian -n guardian
 kubectl rollout status deployment/guardian-platform-integrity-service -n guardian
 # If PDFGen is enabled
 kubectl rollout status deployment/guardian-platform-eqty-pdfgen -n guardian
+# If Skill Scanner is enabled
+kubectl rollout status deployment/guardian-platform-eqty-skill-scanner -n guardian
 # If the Control Plane and the LLM Gateway are enabled
 kubectl rollout status deployment/guardian-platform-control-plane -n guardian
 kubectl rollout status deployment/guardian-platform-llm-gateway -n guardian

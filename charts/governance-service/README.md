@@ -250,6 +250,8 @@ When deployed via the umbrella chart, these global values are automatically used
 | global.secrets.storage.azure_blob.secretName | string | Azure Blob credentials secret name (standalone default `platform-azure-blob`) |
 | global.secrets.storage.aws_s3.secretName     | string | AWS S3 credentials secret name (standalone default `platform-aws-s3`)         |
 | global.secrets.authService.secretName        | string | Auth Service API key secret name (standalone default `platform-auth-service`) |
+| global.secrets.skillScanner.secretName       | string | Skill Scanner token secret name (standalone default `platform-skill-scanner`) |
+| global.secrets.skillScanner.keys.token       | string | Key of the Skill Scanner token (default `token`)                              |
 | global.secrets.imageRegistry.secretName      | string | Image registry credentials secret name                                        |
 
 ### Chart-Specific Parameters
@@ -529,6 +531,16 @@ trusted; the local CA is additive.
 | config.authServiceUrl      | string | `""`    | Auth Service URL (auto-generated as http://{Release.Name}-auth-service:8080)                                 |
 | config.pdfgenServiceUrl    | string | `""`    | PDF Generation Service URL (auto-generated as http://{Release.Name}-eqty-pdfgen:8080)                        |
 | config.controlPlaneUrl     | string | `""`    | Control Plane URL for agent assessments and certifications (e.g., http://{Release.Name}-control-plane:10010) |
+
+#### Skill Scanner
+
+With `config.skillScanner.enabled`, the chart sets `SKILL_SCANNER_URL` and mounts the bearer token at `SKILL_SCANNER_TOKEN_FILE`, and Governance Service runs its skill scan worker. Without them no worker runs. In the umbrella chart it must equal `eqty-skill-scanner.enabled`; see [eqty-skill-scanner/README.md](../eqty-skill-scanner/README.md).
+
+| Key                         | Type   | Default | Description                                                                         |
+| --------------------------- | ------ | ------- | ----------------------------------------------------------------------------------- |
+| config.skillScanner.enabled | bool   | `false` | Call Skill Scanner (`true` in the umbrella chart)                                   |
+| config.skillScanner.url     | string | `""`    | Skill Scanner URL (auto-generated as http://{Release.Name}-eqty-skill-scanner:8080) |
+| secrets.skillScanner.name   | string | `""`    | Token Secret name (auto-configured from global.secrets.skillScanner.secretName)     |
 
 #### Worker Service Account Configuration
 

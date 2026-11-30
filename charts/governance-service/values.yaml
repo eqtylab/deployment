@@ -56,6 +56,12 @@ global:
       # -- Secret Name
       # @default -- `platform-auth-service`
       secretName: "platform-auth-service"
+    # -- Skill Scanner Credentials
+    # @default -- See values below
+    skillScanner:
+      # -- Secret Name
+      # @default -- `platform-skill-scanner`
+      secretName: "platform-skill-scanner"
     # -- Database Credentials
     # @default -- See values below
     database:
@@ -432,6 +438,14 @@ secrets:
     # @default -- `""` (auto-configured from global.secrets.authService.secretName)
     name: ""
 
+  # -- Skill Scanner Secret
+  # @default -- See values below
+  # Bearer token Governance sends to Skill Scanner; only used when config.skillScanner.enabled
+  skillScanner:
+    # -- Secret Name
+    # @default -- `""` (auto-configured from global.secrets.skillScanner.secretName)
+    name: ""
+
 # =============================================================================
 # APPLICATION CONFIGURATION
 # =============================================================================
@@ -662,6 +676,18 @@ config:
   # @default -- `""` (e.g., "http://{Release.Name}-control-plane:10010")
   # Control Plane base URL for agent assessments and certifications
   controlPlaneUrl: ""
+
+  # -- Skill Scanner Configuration
+  # @default -- See values below
+  # Sets SKILL_SCANNER_URL and SKILL_SCANNER_TOKEN_FILE; without them no skill scan worker runs
+  skillScanner:
+    # -- Enable Skill Scanner
+    # @default -- `false`
+    # Must match eqty-skill-scanner.enabled in the umbrella chart
+    enabled: false
+    # -- Skill Scanner URL
+    # @default -- `""` (auto-generated: "http://{Release.Name}-eqty-skill-scanner:8080")
+    url: ""
 
   # ---------------------------------------------------------------------------
   # Service Account Configuration

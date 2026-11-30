@@ -346,6 +346,11 @@ entra:
 #   --from-literal=client-secret=YOUR_M2M_CLIENT_SECRET \
 #   --namespace guardian
 #
+# # Skill Scanner bearer token (eqty-skill-scanner is on by default)
+# kubectl create secret generic platform-skill-scanner \
+#   --from-literal=token="$(openssl rand -hex 32)" \
+#   --namespace guardian
+#
 # # Image Pull Secret Credentials
 # kubectl create secret docker-registry platform-image-pull-secret \
 #   --docker-server=docker.cloudsmith.io \

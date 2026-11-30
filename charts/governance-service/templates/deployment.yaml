@@ -18,7 +18,11 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
         {{- if $platformSecrets.create }}
+        {{- if .Values.config.skillScanner.enabled }}
+        checksum/platform-secrets: {{ pick $platformSecrets "auth" "authService" "database" "storage" "skillScanner" | toJson | sha256sum }}
+        {{- else }}
         checksum/platform-secrets: {{ pick $platformSecrets "auth" "authService" "database" "storage" | toJson | sha256sum }}
+        {{- end }}
         {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
@@ -360,6 +364,12 @@ spec:
           - name: CONTROL_PLANE_URL
             value: {{ tpl . $ | quote }}
           {{- end }}
+          {{- if .Values.config.skillScanner.enabled }}
+          - name: SKILL_SCANNER_URL
+            value: {{ .Values.config.skillScanner.url | default (printf "http://%s-eqty-skill-scanner:8080" .Release.Name) | quote }}
+          - name: SKILL_SCANNER_TOKEN_FILE
+            value: /run/secrets/skill-scanner/token
+          {{- end }}
 
           {{- if .Values.config.serviceAccount.enabled }}
 
@@ -404,6 +414,11 @@ spec:
             {{- end }}
             - name: tmp
               mountPath: /tmp
+            {{- if .Values.config.skillScanner.enabled }}
+            - name: skill-scanner-token
+              mountPath: /run/secrets/skill-scanner
+              readOnly: true
+            {{- end }}
             {{- if or $pgSslRootCert.secretName $pgSslRootCert.configMapName }}
             - name: postgres-ca
               mountPath: /etc/ssl/postgres
@@ -445,6 +460,14 @@ spec:
         {{- end }}
         - name: tmp
           emptyDir: {}
+        {{- if .Values.config.skillScanner.enabled }}
+        - name: skill-scanner-token
+          secret:
+            secretName: {{ required "secrets.skillScanner.name (or global.secrets.skillScanner.secretName) is required when config.skillScanner.enabled is true" (.Values.secrets.skillScanner.name | default (((.Values.global).secrets).skillScanner).secretName) | quote }}
+            items:
+              - key: {{ ((((.Values.global).secrets).skillScanner).keys).token | default "token" | quote }}
+                path: token
+        {{- end }}
         {{- if $pgSslRootCert.secretName }}
         - name: postgres-ca
           secret:

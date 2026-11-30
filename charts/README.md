@@ -11,6 +11,7 @@ This repository contains Helm charts for deploying the Guardian Platform on Kube
 | [control-plane](control-plane/)           | Subchart | Agent Gateway management API                                 |
 | [entra-bootstrap](entra-bootstrap/)       | Utility  | Microsoft Entra ID app registration configuration job        |
 | [eqty-pdfgen](eqty-pdfgen/)               | Subchart | PDF and ZIP rendering service for governance manifests       |
+| [eqty-skill-scanner](eqty-skill-scanner/) | Subchart | Scans uploaded agent skills for Governance Service           |
 | [governance-ops](governance-ops/)         | Ops      | Operational monitoring (dashboards, alerts, endpoint probes) |
 | [guardian-platform](guardian-platform/)   | Umbrella | Complete platform deployment (recommended)                   |
 | [governance-service](governance-service/) | Subchart | Go-based backend API and workflow engine                     |
@@ -31,6 +32,7 @@ charts/
 ├── control-plane/           # Agent Gateway management API subchart
 ├── entra-bootstrap/         # Entra ID configuration utility
 ├── eqty-pdfgen/             # Manifest PDF rendering subchart
+├── eqty-skill-scanner/      # Skill scanning subchart
 ├── governance-ops/          # Operational monitoring (dashboards, alerts)
 ├── guardian-platform/       # Umbrella chart (deploy this for full platform)
 │   ├── Chart.yaml           # Dependencies on all subcharts
@@ -312,10 +314,10 @@ Charts follow [Semantic Versioning](https://semver.org/):
 - **MINOR**: New features, new configuration options
 - **PATCH**: Bug fixes, documentation updates
 
-The eight platform charts (`guardian-platform`, `auth-service`,
-`control-plane`, `eqty-pdfgen`, `governance-service`, `guardian`,
-`integrity-service`, and `llm-gateway`) share one version, set for each platform
-release.
+The nine platform charts (`guardian-platform`, `auth-service`,
+`control-plane`, `eqty-pdfgen`, `eqty-skill-scanner`, `governance-service`,
+`guardian`, `integrity-service`, and `llm-gateway`) share one version, set for
+each platform release.
 
 The bootstrap charts (`auth0-bootstrap`, `entra-bootstrap`,
 `keycloak-bootstrap`), `governance-ops`, and `openbao-custody` version
@@ -336,6 +338,7 @@ in the chart archive for offline operator use.
 | [auth0-bootstrap/README.md](auth0-bootstrap/README.md)       | Auth0 application/API/user setup                            |
 | [entra-bootstrap/README.md](entra-bootstrap/README.md)       | Entra ID app registration setup                             |
 | [eqty-pdfgen/README.md](eqty-pdfgen/README.md)               | PDF generation service configuration                        |
+| [eqty-skill-scanner/README.md](eqty-skill-scanner/README.md) | Skill scanning service, token and network access            |
 | [governance-ops/README.md](governance-ops/README.md)         | Operational monitoring setup                                |
 | [guardian-platform/README.md](guardian-platform/README.md)   | Complete platform deployment guide                          |
 | [governance-service/README.md](governance-service/README.md) | Backend API configuration                                   |

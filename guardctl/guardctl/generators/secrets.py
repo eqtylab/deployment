@@ -37,6 +37,14 @@ def _generate_db_secret(length: int = 32) -> str:
     return secrets.token_hex(length)
 
 
+def _generate_skill_scanner_token() -> str:
+    """Generate the Skill Scanner bearer token: 64 hex characters from a CSPRNG.
+
+    Hex keeps it safe in an HTTP Authorization header; the scanner needs at least 16.
+    """
+    return secrets.token_hex(32)
+
+
 def _generate_rsa_private_key(bits: int = 2048) -> str:
     """Generate an RSA private key in PEM format."""
     key = rsa.generate_private_key(public_exponent=65537, key_size=bits)
@@ -122,6 +130,13 @@ def _generate_secrets_section(config: PlatformConfig) -> dict[str, Any]:
             "secretName": "platform-control-plane",
             "values": {
                 "registrationTokenSecret": _generate_secret(),
+            },
+        },
+        # Shared by eqty-skill-scanner and governance-service
+        "skillScanner": {
+            "secretName": "platform-skill-scanner",
+            "values": {
+                "token": _generate_skill_scanner_token(),
             },
         },
         # Only consumed when llm-gateway registration is enabled

@@ -7,6 +7,9 @@ from guardctl.utils.yaml import dump_yaml_sections, file_header, required
 from guardctl.generators.sections.auth_service import generate_auth_service_section
 from guardctl.generators.sections.control_plane import generate_control_plane_section
 from guardctl.generators.sections.eqty_pdfgen import generate_eqty_pdfgen_section
+from guardctl.generators.sections.eqty_skill_scanner import (
+    generate_eqty_skill_scanner_section,
+)
 from guardctl.generators.sections.governance_service import (
     generate_governance_service_section,
 )
@@ -49,6 +52,12 @@ def generate_values(config: PlatformConfig) -> str:
             "PDFGen",
             "Override values for the eqty-pdfgen Helm chart.",
             generate_eqty_pdfgen_section(config),
+        ),
+        (
+            "eqty-skill-scanner",
+            "Skill Scanner",
+            "Override values for the eqty-skill-scanner Helm chart.",
+            generate_eqty_skill_scanner_section(config),
         ),
         (
             "governance-service",

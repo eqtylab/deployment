@@ -76,8 +76,15 @@ helm upgrade --install guardian-platform \
 For Helm-managed secrets, also supply your protected secrets values file. The
 Cloudsmith overlay sets the registry host and entitlement username but contains
 no token and does not enable secret creation. Keep its image prefix and secret
-host settings consistent. All seven EQTY Lab runtime images use Cloudsmith while
+host settings consistent. All eight EQTY Lab runtime images use Cloudsmith while
 the release's existing digest pins are preserved.
+
+Skill Scanner, on by default, needs a bearer token before install or upgrade:
+`global.secrets.skillScanner.values.token` with Helm-managed secrets, or a
+`platform-skill-scanner` Secret (key `token`) otherwise. Its only outbound call
+is HTTPS to `api.osv.dev`. With restricted egress, allow that host or set a
+proxy; otherwise every scan is incomplete and dependency versions go to review
+as `unknown`. See the `eqty-skill-scanner` chart README.
 
 The original `release-manifest.yaml` and `chart-digests.yaml` retain GHCR build
 references. Use `cloudsmith-delivery.json` for distribution locations and native

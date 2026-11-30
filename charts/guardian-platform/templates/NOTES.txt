@@ -141,6 +141,16 @@ Revision:         {{ .Release.Revision }}
 🔸 **PDFGen API:** Disabled
 {{- end }}
 
+{{- $skillScanner := index .Values "eqty-skill-scanner" }}
+{{- $governanceScanner := (index .Values "governance-service").config.skillScanner }}
+{{- if $skillScanner.enabled }}
+🔸 **Skill Scanner:**
+    Internal: {{ $governanceScanner.url | default (printf "http://%s-eqty-skill-scanner:8080" .Release.Name) }} (Governance Service's SKILL_SCANNER_URL)
+    Token Secret: {{ .Values.global.secrets.skillScanner.secretName }} (read at startup; after changing it by hand, restart Skill Scanner and Governance Service)
+{{- else }}
+🔸 **Skill Scanner:** Disabled
+{{- end }}
+
 ---------------------------------------------------------------------------------
 ⚙️ Important Configuration & Secrets:
 ---------------------------------------------------------------------------------

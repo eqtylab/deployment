@@ -88,7 +88,7 @@ class ArtifactProfileTests(unittest.TestCase):
         self.assertEqual(values["control-plane"], {"enabled": False})
         self.assertEqual(values["llm-gateway"], {"enabled": False})
 
-    def test_github_overrides_all_seven_images_to_latest(self):
+    def test_github_overrides_all_eight_images_to_latest(self):
         def images(value):
             if isinstance(value, dict):
                 if "image" in value:
@@ -99,7 +99,7 @@ class ArtifactProfileTests(unittest.TestCase):
         config = self.config()
         configure_artifacts(config, "github")
         overrides = list(images(yaml.safe_load(generate_values(config))))
-        self.assertEqual(len(overrides), 7)
+        self.assertEqual(len(overrides), 8)
         for image in overrides:
             self.assertEqual(image, {"tag": "latest", "pullPolicy": "Always"})
 

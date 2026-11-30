@@ -1,0 +1,12 @@
+apiVersion: v2
+name: eqty-skill-scanner
+description: Scan uploaded agent skills with NVIDIA SkillSpector for Governance Service.
+type: application
+version: 1.3.0
+appVersion: "1.3.0"
+home: https://github.com/eqtylab/guardian-infrastructure
+sources:
+  - https://github.com/eqtylab/guardian-infrastructure/tree/main/charts/eqty-skill-scanner
+maintainers:
+  - name: EQTY Lab
+    email: support@eqtylab.io

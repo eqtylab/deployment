@@ -1,0 +1,17 @@
+{{- if and .Values.enabled .Values.service.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "eqty-skill-scanner.fullname" . }}
+  labels:
+    {{- include "eqty-skill-scanner.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "eqty-skill-scanner.selectorLabels" . | nindent 4 }}
+{{- end }}
