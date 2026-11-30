@@ -57,7 +57,6 @@ def generate_auth_service_section(config: PlatformConfig) -> dict[str, Any]:
             "realm": config.keycloak_realm,
             "adminUrl": keycloak_url,
             "clientId": "guardian-platform-frontend",
-            "enableUserManagement": True,
         }
         section["config"]["tokenExchange"] = {
             "enabled": True,

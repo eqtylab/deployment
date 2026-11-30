@@ -154,7 +154,6 @@ auth-service:
         realm: "guardian"
         adminUrl: "https://keycloak.yourcompany.com"
         clientId: "guardian-platform-frontend"
-        enableUserManagement: true
     # Key Management Configuration (for DID keys)
     keyManagement:
       provider: "azure_key_vault"
@@ -519,9 +518,8 @@ When the umbrella chart creates the platform Secrets (`global.secrets.create`), 
 | Key                                            | Type   | Default | Description                                                                                                           |
 | ---------------------------------------------- | ------ | ------- | --------------------------------------------------------------------------------------------------------------------- |
 | config.idp.keycloak.realm                      | string | `""`    | Realm name (**must be set**, e.g., "guardian")                                                                        |
-| config.idp.keycloak.adminUrl                   | string | `""`    | Admin URL (**must be set**, e.g., "https://keycloak.example.com")                                                     |
+| config.idp.keycloak.adminUrl                   | string | `""`    | Admin URL for user management and invites (e.g., "https://keycloak.example.com")                                      |
 | config.idp.keycloak.clientId                   | string | `""`    | Frontend SPA client ID (**must be set**, public client used for user-facing auth, e.g., "guardian-platform-frontend") |
-| config.idp.keycloak.enableUserManagement       | bool   | `false` | Enable user management                                                                                                |
 | config.idp.keycloak.serviceAccountClientId     | string | `""`    | Service account client ID (auto-configured from global.secrets.auth.keycloak)                                         |
 | config.idp.keycloak.serviceAccountClientSecret | string | `""`    | Service account client secret (auto-configured from global.secrets.auth.keycloak)                                     |
 
@@ -768,7 +766,6 @@ config:
       realm: "guardian"
       adminUrl: "https://keycloak.example.com"
       clientId: "guardian-platform-frontend"
-      enableUserManagement: true
 
   tokenExchange:
     enabled: true

@@ -54,7 +54,6 @@ auth-service:
         realm: "guardian"
         adminUrl: "https://keycloak.your-domain.com"
         clientId: "guardian-platform-frontend"
-        enableUserManagement: true
     # Token Exchange Configuration (for Keycloak)
     tokenExchange:
       enabled: true

@@ -83,7 +83,6 @@ data:
   {{- if .Values.config.idp.keycloak.clientId }}
   IDP_CLIENT_ID: "{{ .Values.config.idp.keycloak.clientId }}"
   {{- end }}
-  IDP_KEYCLOAK_ENABLE_USER_MANAGEMENT: "{{ .Values.config.idp.keycloak.enableUserManagement }}"
   {{- end }}
 
   {{- if eq $idpProvider "entra" }}

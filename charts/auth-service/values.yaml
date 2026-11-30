@@ -667,12 +667,8 @@ config:
       realm: ""
       # -- Admin URL
       # @default -- `""`
-      # **REQUIRED for Keycloak**: Admin URL for admin operations (e.g., "https://keycloak.example.com")
+      # Admin URL for user management and invites (e.g., "https://keycloak.example.com")
       adminUrl: ""
-      # -- Enable User Management
-      # @default -- `false`
-      # Enable user management via Keycloak admin API
-      enableUserManagement: false
       # -- Client ID
       # @default -- `""`
       # **REQUIRED for Keycloak**: SPA client ID (public, e.g., "guardian-platform-frontend")
