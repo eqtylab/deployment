@@ -1,0 +1,27 @@
+{{- if .Values.enabled }}
+Skill Scanner has been deployed!
+
+Service URL (internal): http://{{ include "eqty-skill-scanner.fullname" . }}:{{ .Values.service.port }}
+
+This chart exposes an internal ClusterIP service only and does not render an
+Ingress. Governance Service calls it with the bearer token from Secret
+{{ include "eqty-skill-scanner.tokenSecretName" . }} (key {{ include "eqty-skill-scanner.tokenSecretKey" . }}).
+
+Configuration:
+  Image: {{ include "eqty-skill-scanner.image" . }}
+  Scan deadline: {{ .Values.config.maxWorkflowSeconds }}s
+  Scratch (/tmp) size limit: {{ .Values.scratch.sizeLimit }}
+
+To check the status:
+  kubectl get pods -l app.kubernetes.io/name={{ include "eqty-skill-scanner.name" . }} -n {{ .Release.Namespace }}
+
+To view logs:
+  kubectl logs -f deployment/{{ include "eqty-skill-scanner.fullname" . }} -n {{ .Release.Namespace }}
+
+The token is read once at startup. After changing it outside this release, run:
+  kubectl rollout restart deployment/{{ include "eqty-skill-scanner.fullname" . }} -n {{ .Release.Namespace }}
+and restart Governance Service the same way.
+
+Scans need HTTPS to api.osv.dev; without it they finish incomplete and
+dependency versions go to review as unknown.
+{{- end }}

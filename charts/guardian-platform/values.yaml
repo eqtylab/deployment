@@ -248,6 +248,27 @@ global:
         # @default -- `""` (generate with: openssl rand -base64 32)
         jwtSecret: ""
 
+    # -- Skill Scanner Credentials
+    # @default -- See values below
+    # Used by: eqty-skill-scanner, and governance-service to call it
+    # The token is read once at startup; a Secret changed outside Helm needs a rollout of both
+    skillScanner:
+      # -- Secret Name
+      # @default -- `platform-skill-scanner`
+      secretName: "platform-skill-scanner"
+      # -- Secret Keys
+      # @default -- See values below
+      # Key names to read from the Secret
+      keys:
+        token: "token"
+      # -- Secret Values
+      # @default -- See values below
+      # Only used if create=true
+      values:
+        # -- Bearer Token
+        # @default -- `""` (REQUIRED if create=true and eqty-skill-scanner is enabled, at least 16 characters, generate with: openssl rand -hex 32)
+        token: ""
+
     # -- Control Plane Credentials
     # @default -- See values below
     # Used by: control-plane, and llm-gateway for agent registration
@@ -2386,6 +2407,326 @@ eqty-pdfgen:
   extraEnvVarsConfigMap: ""
 
 # =============================================================================
+# Skill Scanner
+# =============================================================================
+# Default values for the eqty-skill-scanner Helm chart
+# ------------------------------------------------------------------------------
+eqty-skill-scanner:
+  # -- Enable Service
+  # @default -- `true`
+  # Enable Skill Scanner; keep governance-service.config.skillScanner.enabled the same
+  enabled: true
+
+  # -- Replica Count
+  # @default -- `2`
+  # Number of pod replicas to run (ignored if autoscaling.enabled is true)
+  # Each pod runs one scan at a time; add replicas for throughput
+  replicaCount: 2
+
+  # -- Image Configuration
+  # @default -- See values below
+  # Container image settings for Skill Scanner
+  image:
+    # -- Image Repository
+    # @default -- `ghcr.io/eqtylab/eqty-skill-scanner`
+    repository: ghcr.io/eqtylab/eqty-skill-scanner
+    # -- Image Pull Policy
+    # @default -- `""` (auto-configured from global.imagePullPolicy, defaults to "IfNotPresent")
+    # Options: IfNotPresent, Always, Never
+    pullPolicy: ""
+    # -- Image Tag
+    # @default -- `""` (uses chart appVersion)
+    tag: ""
+    # -- Immutable digest; takes precedence over tag when set
+    # @default -- `""`
+    digest: ""
+
+  # -- Image Pull Secrets
+  # @default -- `[]`
+  # Used only when global.secrets.imageRegistry.secretName and global.imagePullSecrets are both empty
+  imagePullSecrets: []
+
+  # -- Name Override
+  # @default -- `""`
+  # Override the chart name used for resource naming
+  nameOverride: ""
+
+  # -- Full Name Override
+  # @default -- `""`
+  # Override the full name used for resource naming
+  fullnameOverride: ""
+
+  # -- Service Account Configuration
+  # @default -- See values below
+  serviceAccount:
+    # -- Create Service Account
+    # @default -- `false`
+    create: false
+    # -- Automount API Credentials
+    # @default -- `false`
+    # The scanner never calls the Kubernetes API; keep the token out of the pod
+    automount: false
+    # -- Service Account Annotations
+    # @default -- `{}`
+    annotations: {}
+    # -- Service Account Name
+    # @default -- `""` (generated if create is true)
+    name: ""
+
+  # -- Pod Annotations
+  # @default -- `{}`
+  # Additional annotations to add to pods
+  podAnnotations: {}
+
+  # -- Pod Labels
+  # @default -- `{}`
+  # Additional labels to add to pods
+  podLabels: {}
+
+  # -- Pod Security Context
+  # @default -- See values below
+  # Security context applied at the pod level
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1001
+    # Not root's group: the pod handles hostile content, and the image needs no GID 0
+    runAsGroup: 1001
+    fsGroup: 1001
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
+
+  # -- Container Security Context
+  # @default -- See values below
+  # Security context applied at the container level
+  securityContext:
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+    seccompProfile:
+      type: RuntimeDefault
+
+  # -- Termination Grace Period
+  # @default -- `360`
+  # Lets an in-flight scan finish on rollout: body read (30s) plus scan deadline (300s) and kill margin (15s)
+  terminationGracePeriodSeconds: 360
+
+  # -- Service Configuration
+  # @default -- See values below
+  service:
+    # -- Enable Service
+    # @default -- `true`
+    enabled: true
+    # -- Service Type
+    # @default -- `ClusterIP`
+    # Options: ClusterIP, NodePort, LoadBalancer
+    type: ClusterIP
+    # -- Service Port
+    # @default -- `8080`
+    port: 8080
+
+  # -- Resource Configuration
+  # @default -- See values below
+  # CPU and memory resource requests and limits for one scan at a time
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+  # -- Scratch Volume
+  # @default -- See values below
+  # emptyDir mounted at /tmp (SKILL_SCANNER_SCRATCH_DIR and HOME in the image)
+  scratch:
+    # -- Scratch Size Limit
+    # @default -- `256Mi`
+    # One scan holds an upload of up to about 27 MiB and up to 10 MiB unpacked,
+    # plus SkillSpector's report; 256Mi leaves several times that for leftovers
+    # a failed cleanup could keep. Exceeding it evicts the pod
+    sizeLimit: 256Mi
+
+  # -- Autoscaling Configuration
+  # @default -- See values below
+  autoscaling:
+    # -- Enable Autoscaling
+    # @default -- `false`
+    enabled: false
+    # -- Minimum Replicas
+    # @default -- `2`
+    minReplicas: 2
+    # -- Maximum Replicas
+    # @default -- `10`
+    maxReplicas: 10
+    # -- Target CPU Utilization
+    # @default -- `70`
+    targetCPUUtilizationPercentage: 70
+    # -- Target Memory Utilization
+    # @default -- `""` (not used)
+    targetMemoryUtilizationPercentage: ""
+
+  # -- Pod Disruption Budget
+  # @default -- See values below
+  podDisruptionBudget:
+    # -- Enable PDB
+    # @default -- `true`
+    enabled: true
+    # -- Minimum Available
+    # @default -- `1`
+    # Only rendered when replicaCount, or autoscaling.minReplicas with autoscaling on, is above 1
+    minAvailable: 1
+    # -- Maximum Unavailable
+    # @default -- `1`
+    # Only rendered otherwise; allows eviction of single-replica pods during node drains
+    maxUnavailable: 1
+
+  # -- Node Selector
+  # @default -- `{}`
+  # Node labels for pod assignment
+  nodeSelector: {}
+
+  # -- Tolerations
+  # @default -- `[]`
+  # Tolerations for pod assignment
+  tolerations: []
+
+  # -- Affinity
+  # @default -- `{}`
+  # Affinity rules for pod assignment
+  affinity: {}
+
+  # Probes must stay HTTP: the server, as PID 1, kills every other process of its
+  # UID after each scan, so an exec probe would be killed mid-check
+
+  # -- Startup Probe
+  # @default -- See values below
+  startupProbe:
+    httpGet:
+      path: /health/ready
+      port: http
+    failureThreshold: 30
+    periodSeconds: 5
+
+  # -- Liveness Probe
+  # @default -- See values below
+  livenessProbe:
+    httpGet:
+      path: /health/live
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+  # -- Readiness Probe
+  # @default -- See values below
+  readinessProbe:
+    httpGet:
+      path: /health/ready
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 2
+
+  # =============================================================================
+  # APPLICATION CONFIGURATION
+  # =============================================================================
+  config:
+    # -- Scan Deadline
+    # @default -- `300`
+    # SKILLSPECTOR_MAX_WORKFLOW_SECONDS; the scan is killed 15 seconds past it
+    maxWorkflowSeconds: 300
+    # -- Body Read Timeout
+    # @default -- `30`
+    # SKILL_SCANNER_BODY_READ_SECONDS; how long an upload may take once a scan slot is taken
+    bodyReadSeconds: 30
+    # -- Retry-After
+    # @default -- `10`
+    # SKILL_SCANNER_RETRY_AFTER_SECONDS; sent with 503 while a scan is running
+    retryAfterSeconds: 10
+    # -- Log Level
+    # @default -- `INFO`
+    # Options: DEBUG, INFO, WARNING, ERROR
+    logLevel: INFO
+
+  # =============================================================================
+  # SECRETS CONFIGURATION
+  # =============================================================================
+  secrets:
+    # -- Bearer Token Secret
+    # @default -- See values below
+    # Governance Service sends this token; the same Secret must be mounted there
+    skillScanner:
+      # -- Secret Name
+      # @default -- `""` (auto-configured from global.secrets.skillScanner.secretName)
+      # The key is global.secrets.skillScanner.keys.token, default `token`; at least 16 characters
+      name: ""
+
+  # -- NetworkPolicy Configuration
+  # @default -- See values below
+  networkPolicy:
+    # -- Enable NetworkPolicy
+    # @default -- `false`
+    enabled: false
+    # -- Ingress policy rules
+    # @default -- Governance Service pods of this release, on the http port
+    # **REQUIRED** when enabled is true; an empty list fails the render. Rendered with tpl
+    ingress:
+      - from:
+          - podSelector:
+              matchLabels:
+                app.kubernetes.io/name: governance-service
+                app.kubernetes.io/instance: "{{ .Release.Name }}"
+        ports:
+          - port: http
+            protocol: TCP
+    # -- Egress policy rules
+    # @default -- DNS to kube-dns
+    # **REQUIRED** when enabled is true; an empty list fails the render. Rendered with tpl
+    egress:
+      - to:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: kube-system
+            podSelector:
+              matchLabels:
+                k8s-app: kube-dns
+        ports:
+          - port: 53
+            protocol: UDP
+          - port: 53
+            protocol: TCP
+    # -- OSV.dev Egress
+    # @default -- See values below
+    # TCP 443 to 0.0.0.0/0 except the cluster's own ranges, for api.osv.dev lookups.
+    # NetworkPolicy can't name a host. Without it every scan is incomplete
+    osvEgress:
+      # -- Enable OSV.dev Egress
+      # @default -- `true`
+      enabled: true
+      # -- Excluded CIDRs
+      # @default -- `[]`
+      # **REQUIRED** when enabled: the pod, Service and VPC ranges, so this rule
+      # opens only the internet, not the cluster. An empty list fails the render
+      exceptCidrs: []
+
+  # -- Extra Environment Variables
+  # @default -- `[]`
+  # For OTEL_* (OpenTelemetry export), HTTPS_PROXY/NO_PROXY and SKILLSPECTOR_OSV_TIMEOUT
+  extraEnvVars: []
+
+  # -- Extra Environment Variables from Secret
+  # @default -- `""`
+  extraEnvVarsSecret: ""
+
+  # -- Extra Environment Variables from ConfigMap
+  # @default -- `""`
+  extraEnvVarsConfigMap: ""
+
+# =============================================================================
 # Governance Service
 # =============================================================================
 # Default values for the governance-service Helm chart
@@ -2745,6 +3086,14 @@ governance-service:
       # @default -- `""` (auto-configured from global.secrets.authService.secretName)
       name: ""
 
+    # -- Skill Scanner Secret
+    # @default -- See values below
+    # Bearer token Governance sends to Skill Scanner; only used when config.skillScanner.enabled
+    skillScanner:
+      # -- Secret Name
+      # @default -- `""` (auto-configured from global.secrets.skillScanner.secretName)
+      name: ""
+
   # =============================================================================
   # APPLICATION CONFIGURATION
   # =============================================================================
@@ -2975,6 +3324,18 @@ governance-service:
     # @default -- `""` (e.g., "http://{Release.Name}-control-plane:10010")
     # Control Plane base URL for agent assessments and certifications
     controlPlaneUrl: ""
+
+    # -- Skill Scanner Configuration
+    # @default -- See values below
+    # Sets SKILL_SCANNER_URL and SKILL_SCANNER_TOKEN_FILE; without them no skill scan worker runs
+    skillScanner:
+      # -- Enable Skill Scanner
+      # @default -- `true`
+      # Must match eqty-skill-scanner.enabled; the chart fails the render otherwise
+      enabled: true
+      # -- Skill Scanner URL
+      # @default -- `""` (auto-generated: "http://{Release.Name}-eqty-skill-scanner:8080")
+      url: ""
 
     # ---------------------------------------------------------------------------
     # Service Account Configuration

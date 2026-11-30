@@ -130,6 +130,26 @@ class ValuesTests(unittest.TestCase):
         ]
         self.assertIn("PRIVATE KEY", key)
 
+    def test_skill_scanner_and_governance_are_enabled_together(self):
+        for source in ("cloudsmith", "github"):
+            with self.subTest(source=source):
+                c = config()
+                configure_artifacts(c, source)
+                values = yaml.safe_load(generate_values(c))
+                scanner = values["eqty-skill-scanner"]
+                self.assertTrue(scanner["enabled"])
+                self.assertEqual(scanner["replicaCount"], 2)
+                self.assertEqual(
+                    values["governance-service"]["config"]["skillScanner"],
+                    {"enabled": True},
+                )
+                if source == "cloudsmith":
+                    self.assertNotIn("image", scanner)
+                else:
+                    self.assertEqual(
+                        scanner["image"], {"tag": "latest", "pullPolicy": "Always"}
+                    )
+
     def test_governance_log_level_uses_the_chart_default(self):
         values = yaml.safe_load(generate_values(config()))
         self.assertNotIn("logLevel", values["governance-service"]["config"])

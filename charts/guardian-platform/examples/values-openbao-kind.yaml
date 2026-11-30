@@ -139,6 +139,8 @@ governance-service:
     key: "ca.pem"
   config:
     authProvider: "keycloak"
+    skillScanner:
+      enabled: false
     # Token endpoint for the worker's client-credentials grant; issued tokens
     # still carry the public issuer above.
     keycloakUrl: "http://keycloak:8080/keycloak"
@@ -209,6 +211,13 @@ integrity-service:
     integrity:
       existingClaim: "integrity-data"
       mountPath: "/data/integrity"
+
+# =============================================================================
+# Skill Scanner
+# =============================================================================
+# Off: the launcher creates no scanner token Secret. Governance must match
+eqty-skill-scanner:
+  enabled: false
 
 # =============================================================================
 # PDFGen

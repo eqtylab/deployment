@@ -153,7 +153,8 @@ Configures all platform services based on your selections. Values the charts req
 - **auth-service** — IDP provider config, key management, ingress, and token exchange for Keycloak and Entra
 - **control-plane** — Control Plane (`enabled: false` by default, plus image overrides for GitHub output; its hostname, TLS, and plugin storage are not prompted for)
 - **eqty-pdfgen** — cluster-internal manifest PDF rendering service (`enabled: true` by default; no ingress)
-- **governance-service** — storage provider, cloud-specific config, ingress
+- **eqty-skill-scanner** — cluster-internal Skill Scanner that Governance Service calls to scan uploaded skills (`enabled: true`, two replicas; no ingress)
+- **governance-service** — storage provider, cloud-specific config, ingress, and `config.skillScanner.enabled: true` to match `eqty-skill-scanner`
 - **guardian** — Guardian: frontend auth config, feature flags, ingress
 - **integrity-service** — blob storage config, ingress
 - **llm-gateway** — LLM Gateway (`enabled: false` by default, plus image overrides for GitHub output; its hostname, TLS, and plugin storage are not prompted for)
@@ -191,6 +192,7 @@ Only includes secrets relevant to your configuration:
 - **Auth Service** — API secret, JWT secret
 - **Control Plane** — registration token secret (only consumed when `control-plane` auth or `llm-gateway` registration is enabled)
 - **LLM Gateway** — credential signer seed (only consumed when `llm-gateway` registration is enabled)
+- **Skill Scanner** — bearer token (64 hex characters) shared by Skill Scanner and Governance Service in the `platform-skill-scanner` Secret
 - **Auth provider** — Auth0 _or_ Entra _or_ Keycloak secrets (not all three); Entra and Keycloak include a generated token signing key
 - **Storage** — AWS S3 _or_ Azure Blob _or_ GCS credentials (S3 credentials are omitted when using IAM role / IRSA access)
 - **Image registry** — pull secret for container images (the GitHub username is marked `REQUIRED`)

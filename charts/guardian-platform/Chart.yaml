@@ -26,6 +26,11 @@ dependencies:
     version: "1.3.0"
     repository: "file://../eqty-pdfgen"
     condition: eqty-pdfgen.enabled
+  # Skill Scanner
+  - name: eqty-skill-scanner
+    version: "1.3.0"
+    repository: "file://../eqty-skill-scanner"
+    condition: eqty-skill-scanner.enabled
   # Governance Service API
   - name: governance-service
     version: "1.3.0"

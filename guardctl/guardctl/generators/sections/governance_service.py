@@ -20,6 +20,8 @@ def generate_governance_service_section(config: PlatformConfig) -> dict[str, Any
     section["config"] = {
         "environment": config.environment,
         "storageProvider": config.storage_provider,
+        # Must match eqty-skill-scanner.enabled; the umbrella fails the render otherwise
+        "skillScanner": {"enabled": True},
     }
 
     # Provider-specific storage config

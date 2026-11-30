@@ -1,0 +1,38 @@
+# Skill Scanner Configuration Example
+# Minimal configuration for deploying Skill Scanner
+# For all available values, see the chart's values.yaml and README.md
+#
+# Usage:
+#   Umbrella: set these values under the `eqty-skill-scanner:` key, and keep
+#   governance-service.config.skillScanner.enabled the same as `enabled`.
+#   Standalone: use this file as is.
+#   Either way, the bearer token is read from the platform-skill-scanner Secret
+#   (global.secrets.skillScanner.secretName).
+
+# Skill Scanner is enabled by default in the umbrella chart
+enabled: true
+
+replicaCount: 2
+
+# Room for one scan's upload and unpacked files, with headroom
+scratch:
+  sizeLimit: 256Mi
+
+# Off by default. When enabled, list your cluster's pod, Service and VPC ranges;
+# the policy then allows only Governance in, and DNS plus HTTPS to the internet out
+# networkPolicy:
+#   enabled: true
+#   osvEgress:
+#     exceptCidrs:
+#       - 10.0.0.0/14   # pods
+#       - 10.4.0.0/19   # Services
+#       - 10.128.0.0/9  # VPC
+
+# Through an HTTPS proxy instead of direct egress to api.osv.dev.
+# With networkPolicy.enabled, add a networkPolicy.egress rule for the proxy and keep
+# the default kube-dns rule in that list: a list you set replaces the default.
+# extraEnvVars:
+#   - name: HTTPS_PROXY
+#     value: http://proxy.internal:3128
+#   - name: NO_PROXY
+#     value: .svc,.cluster.local

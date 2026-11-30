@@ -32,6 +32,18 @@
 {{- if and $controlPlane.enabled $llmGateway.enabled $registration.enabled (ne ($registration.tokenIssuer | default "control-plane") $controlPlaneIssuer) }}
 {{- fail (printf "llm-gateway.config.registration.tokenIssuer is %q but control-plane.config.auth.registrationTokenIssuer is %q; set them to the same value" ($registration.tokenIssuer | default "control-plane") $controlPlaneIssuer) }}
 {{- end }}
+{{- $skillScanner := index .Values "eqty-skill-scanner" | default dict }}
+{{- $governance := index .Values "governance-service" | default dict }}
+{{- $governanceScanner := (($governance.config).skillScanner) | default dict }}
+{{- if and $governance.enabled (ne (not (not $skillScanner.enabled)) (not (not $governanceScanner.enabled))) }}
+{{- fail (printf "eqty-skill-scanner.enabled is %v but governance-service.config.skillScanner.enabled is %v; set them to the same value, or Governance calls a scanner that isn't there (or never scans skills)" (not (not $skillScanner.enabled)) (not (not $governanceScanner.enabled))) }}
+{{- end }}
+{{- $platformSkillScannerSecret := ((((.Values.global).secrets).skillScanner).secretName) | default "" }}
+{{- $scannerSecret := ((($skillScanner.secrets).skillScanner).name) | default $platformSkillScannerSecret }}
+{{- $governanceScannerSecret := ((($governance.secrets).skillScanner).name) | default $platformSkillScannerSecret }}
+{{- if and $skillScanner.enabled $governance.enabled $governanceScanner.enabled (ne $scannerSecret $governanceScannerSecret) }}
+{{- fail (printf "eqty-skill-scanner reads its token from Secret %q but governance-service reads it from %q; set global.secrets.skillScanner.secretName and leave both secrets.skillScanner.name values empty so they read the same Secret" $scannerSecret $governanceScannerSecret) }}
+{{- end }}
 {{- $fullname := include "guardian-platform.fullname" . }}
 {{- $hooks := dict "keycloak" .Values.keycloak.createOrganization "auth0" .Values.auth0.createOrganization "entra" .Values.entra.createOrganization }}
 {{- range $idp, $enabled := $hooks }}

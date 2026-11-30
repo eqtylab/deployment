@@ -13,7 +13,11 @@ from guardctl.core.models import (
     AuthProvider,
     DatabaseMode,
 )
-from guardctl.generators.secrets import _generate_secret, generate_secrets
+from guardctl.generators.secrets import (
+    _generate_secret,
+    _generate_skill_scanner_token,
+    generate_secrets,
+)
 
 
 class GatewayDsnTests(unittest.TestCase):
@@ -67,6 +71,31 @@ class GatewayDsnTests(unittest.TestCase):
     ):
         dsn = self.gateway_dsn(DatabaseMode.BUNDLED)
         self.assertIn("@guardian-platform-postgresql:5432/", dsn)
+
+
+class SkillScannerTokenTests(unittest.TestCase):
+    def secrets(self):
+        config = PlatformConfig(
+            cloud_provider=CloudProvider.GCP,
+            auth_provider=AuthProvider.KEYCLOAK,
+            domain="customer.example.com",
+            environment="production",
+        )
+        return yaml.safe_load(generate_secrets(config))["global"]["secrets"]
+
+    def test_token_is_generated_in_the_shared_secret(self):
+        skill_scanner = self.secrets()["skillScanner"]
+        self.assertEqual(skill_scanner["secretName"], "platform-skill-scanner")
+        self.assertRegex(skill_scanner["values"]["token"], r"^[0-9a-f]{64}$")
+
+    def test_token_meets_the_scanner_minimum_length(self):
+        # The scanner refuses to start with a token under 16 characters
+        for _ in range(20):
+            self.assertGreaterEqual(len(_generate_skill_scanner_token()), 16)
+
+    def test_each_install_gets_its_own_token(self):
+        tokens = {self.secrets()["skillScanner"]["values"]["token"] for _ in range(5)}
+        self.assertEqual(len(tokens), 5)
 
 
 class GenerateSecretTests(unittest.TestCase):
