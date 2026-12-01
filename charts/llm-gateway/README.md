@@ -507,6 +507,21 @@ llm-gateway:
       value: "false"
 ```
 
+A deployment that keeps failing with a provider key is routed around for a while, for requests that would send it that key, by every replica. By default, 3 answers of `408`, `429`, `500`, `502`, `503`, `504` or `529` within 60 seconds cool a deployment down for that key for 60 seconds, or longer if a `429`'s `Retry-After` asks for it, up to 5 minutes. The gateway keeps cooldowns in its registry database (migrations 0071 and 0072; 0071 needs PostgreSQL 13 or later). To change the two numbers:
+
+```yaml
+llm-gateway:
+  extraEnvVars:
+    # The counting window and how long a cooldown lasts; at least 1s
+    - name: LLM_GATEWAY_ROUTING_COOLDOWN
+      value: "60s"
+    # Failures within the window that cool a deployment down; 1 to 1000
+    - name: LLM_GATEWAY_ROUTING_COOLDOWN_FAILURES
+      value: "3"
+```
+
+The gateway refuses to start with a value out of range. Upgrading to the release with migration 0072, a replica still on the previous version can't count failures until the rollout finishes; it counts them in `gateway_routing_failures_uncounted_total{reason="write_error"}` and routes as before.
+
 See [Model Routing](https://guardian.docs.eqtylab.io/llm-gateway/model-routing/) in the Guardian Platform docs.
 
 ## Operations Guides
