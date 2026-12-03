@@ -496,7 +496,7 @@ From Guardian Platform 1.4, the LLM Gateway routes a `POST` model request on `/v
 
 The gateway opens stored keys with the plugin secrets key, and without it refuses requests it would route with `model_key_unavailable`. With the key set, it keeps a second connection pool to its registry database for routing: at most 8 connections per replica, on top of its other pools, so count them in the database's connection budget.
 
-Routing needs the agent's project, so set `config.projectContext.mode` to `observe` or `enforce`, which also needs `config.plugins.enabled: true`. With project context `disabled`, the default, routing stays on and refuses requests with no key with `model_project_required`; they aren't forwarded.
+Routing needs project context, so set `config.projectContext.mode` to `observe` or `enforce`, which also needs `config.plugins.enabled: true`: the gateway then knows the agent's project, or that it has none. An agent in a project is routed by the names the project turns on, with the project's key or the organization's. An agent in no project at all is routed by the names its organization turns on for agents outside a project, with the organization's key; one with no organization recorded is refused with `model_project_required`. With project context `disabled`, the default, routing stays on and refuses requests with no key with `model_project_required`; they aren't forwarded.
 
 If the configured upstreams add their own credential, such as a company LLM proxy, or need none, such as a local model server, turn routing off so requests with no key keep going to them, whatever the plugin secrets key and project context settings:
 
