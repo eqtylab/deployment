@@ -116,7 +116,7 @@ When deployed via the umbrella chart, these global values are automatically used
 | Key              | Type   | Default                           | Description                                                                                                           |
 | ---------------- | ------ | --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | enabled          | bool   | `true`                            | Enable this subchart (umbrella chart only)                                                                            |
-| replicaCount     | int    | `1`                               | Number of replicas to deploy                                                                                          |
+| replicaCount     | int    | `2`                               | Number of replicas to deploy                                                                                          |
 | image.repository | string | `"ghcr.io/eqtylab/control-plane"` | Container image repository                                                                                            |
 | image.pullPolicy | string | `""`                              | Image pull policy (auto-configured from global.imagePullPolicy, defaults to `IfNotPresent`)                           |
 | image.tag        | string | `""`                              | Overrides the image tag (default is chart appVersion)                                                                 |
@@ -180,7 +180,7 @@ When deployed via the umbrella chart, these global values are automatically used
 
 | Key                                | Type | Default | Description                                                                                                                             |
 | ---------------------------------- | ---- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| podDisruptionBudget.enabled        | bool | `false` | Enable Pod Disruption Budget                                                                                                            |
+| podDisruptionBudget.enabled        | bool | `true`  | Enable Pod Disruption Budget                                                                                                            |
 | podDisruptionBudget.minAvailable   | int  | `1`     | Minimum available pods during disruptions (only rendered when replicaCount, or autoscaling.minReplicas with autoscaling on, is above 1) |
 | podDisruptionBudget.maxUnavailable | int  | `1`     | Maximum unavailable pods during disruptions (only rendered otherwise)                                                                   |
 

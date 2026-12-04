@@ -44,9 +44,9 @@ global:
       secretName: "platform-control-plane"
 
 # -- Replica Count
-# @default -- `1`
+# @default -- `2`
 # Number of pod replicas to run (ignored if autoscaling.enabled is true)
-replicaCount: 1
+replicaCount: 2
 
 # -- Image Configuration
 # @default -- See values below
@@ -207,8 +207,8 @@ autoscaling:
 # @default -- See values below
 podDisruptionBudget:
   # -- Enable PDB
-  # @default -- `false`
-  enabled: false
+  # @default -- `true`
+  enabled: true
   # -- Minimum Available
   # @default -- `1`
   # Only rendered when replicaCount, or autoscaling.minReplicas with autoscaling on, is above 1

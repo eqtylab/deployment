@@ -636,7 +636,7 @@ Agent Gateway management API settings. See [control-plane/README.md](../control-
 | Key                                                   | Type   | Default          | Description                                                                                 |
 | ----------------------------------------------------- | ------ | ---------------- | ------------------------------------------------------------------------------------------- |
 | control-plane.enabled                                 | bool   | `false`          | Enable the Control Plane                                                                    |
-| control-plane.replicaCount                            | int    | `1`              | Number of replicas                                                                          |
+| control-plane.replicaCount                            | int    | `2`              | Number of replicas                                                                          |
 | control-plane.ingress.enabled                         | bool   | `false`          | Enable ingress                                                                              |
 | control-plane.config.apiBasePath                      | string | `""`             | Serve the API under this prefix; set the ingress path and probe paths to match              |
 | control-plane.config.auth.enabled                     | bool   | `true`           | Enable authentication; reads the registration token secret from global.secrets.controlPlane |
