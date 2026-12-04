@@ -303,6 +303,7 @@ startupProbe:
 
 # -- Liveness Probe
 # @default -- See values below
+# /health on the API port; set port to `metrics` with an image that serves /ready
 livenessProbe:
   httpGet:
     path: /health
@@ -312,6 +313,7 @@ livenessProbe:
 
 # -- Readiness Probe
 # @default -- See values below
+# /health on the API port; set path to /ready and port to `metrics` with an image that serves /ready
 readinessProbe:
   httpGet:
     path: /health
@@ -347,6 +349,12 @@ config:
   # -- Listen Address
   # @default -- `:10000`
   listenAddr: ":10000"
+
+  # -- Metrics Listen Address
+  # @default -- `:10001`
+  # Passed as -metrics-listen and exposed as the container port `metrics`; must differ from service.port
+  # Set the metrics address here, not with -metrics-listen in args
+  metricsListenAddr: ":10001"
 
   # -- Deployment Environment
   # @default -- `""`

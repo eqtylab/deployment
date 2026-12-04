@@ -13,32 +13,24 @@ Standard Go runtime and process metrics (`go_*`, `process_*`) are also included.
 
 For request-level observability beyond these counters — policy decisions, plugin invocation timings, and per-request lifecycle — use the OpenTelemetry exporter; see [`splunk-hec-log-forwarding.md`](./splunk-hec-log-forwarding.md) and the gateway's `observability.mdx` for lifecycle event names and OTLP wiring.
 
-## 1. Enable the Metrics Port
+## 1. The Metrics Port
 
-The metrics listen address is configured via the `-metrics-listen` flag. Add it to `args` under `llm-gateway:` in your `values.yaml`:
-
-```yaml
-llm-gateway:
-  args:
-    - -metrics-listen=:10001
-```
-
-To use a non-default port:
+The chart passes `config.metricsListenAddr` (default `:10001`) to the gateway as
+`-metrics-listen`, and exposes its port as the container port `metrics`. With a
+gateway that serves `/ready`, the readiness and liveness probes can use the same
+port; see the chart README's Health Checks section. To use another port, set it
+there:
 
 ```yaml
 llm-gateway:
-  args:
-    - -metrics-listen=:9090
+  config:
+    metricsListenAddr: ":9090"
 ```
 
-Alternatively, set the environment variable instead of a flag:
-
-```yaml
-llm-gateway:
-  extraEnvVars:
-    - name: LLM_GATEWAY_METRICS_LISTEN
-      value: ":10001"
-```
+Don't set `-metrics-listen` in `args` or `LLM_GATEWAY_METRICS_LISTEN` in
+`extraEnvVars`. The chart refuses to render either one when it sets a different
+address. If you set the port one of those ways before, see
+[Upgrading to config.metricsListenAddr](../README.md#upgrading-to-configmetricslistenaddr).
 
 ## 2. Expose the Metrics Port
 
@@ -46,12 +38,10 @@ The default `llm-gateway` Service only exposes the API port. You need to make th
 
 ### Option A - Pod Annotations (Prometheus Auto-Discovery)
 
-This works with a Prometheus deployment that uses the standard annotation-based pod scrape config. No additional Service is required.
+This works with a Prometheus deployment that uses the standard annotation-based pod scrape config. No additional Service is required. Set `prometheus.io/port` to the port in `config.metricsListenAddr`.
 
 ```yaml
 llm-gateway:
-  args:
-    - -metrics-listen=:10001
   podAnnotations:
     prometheus.io/scrape: "true"
     prometheus.io/port: "10001"
@@ -77,7 +67,7 @@ spec:
   ports:
     - name: metrics
       port: 10001
-      targetPort: 10001
+      targetPort: metrics
       protocol: TCP
 ```
 
@@ -110,6 +100,8 @@ After deploying, confirm the endpoint responds:
 kubectl port-forward deploy/<release>-llm-gateway 10001:10001
 curl -s http://localhost:10001/metrics | grep gateway_
 ```
+
+With another `config.metricsListenAddr`, forward its port instead of `10001`.
 
 Expected output includes lines like:
 

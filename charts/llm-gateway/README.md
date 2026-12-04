@@ -103,16 +103,16 @@ When deployed via the umbrella chart, these global values are automatically used
 
 ### Chart-Specific Parameters
 
-| Key              | Type   | Default                         | Description                                                                                                           |
-| ---------------- | ------ | ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| enabled          | bool   | `true`                          | Enable this subchart (umbrella chart only)                                                                            |
-| replicaCount     | int    | `1`                             | Number of replicas to deploy                                                                                          |
-| image.repository | string | `"ghcr.io/eqtylab/llm-gateway"` | Container image repository                                                                                            |
-| image.pullPolicy | string | `""`                            | Image pull policy (auto-configured from global.imagePullPolicy, defaults to `IfNotPresent`)                           |
-| image.tag        | string | `""`                            | Overrides the image tag (default is chart appVersion)                                                                 |
-| image.digest     | string | `""`                            | Immutable sha256 digest; takes precedence over image.tag                                                              |
-| imagePullSecrets | list   | `[]`                            | Image pull secrets, used only when global.secrets.imageRegistry.secretName and global.imagePullSecrets are both empty |
-| args             | list   | `[]`                            | Container arguments, appended after those the chart builds from config                                                |
+| Key              | Type   | Default                         | Description                                                                                                                                            |
+| ---------------- | ------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| enabled          | bool   | `true`                          | Enable this subchart (umbrella chart only)                                                                                                             |
+| replicaCount     | int    | `1`                             | Number of replicas to deploy                                                                                                                           |
+| image.repository | string | `"ghcr.io/eqtylab/llm-gateway"` | Container image repository                                                                                                                             |
+| image.pullPolicy | string | `""`                            | Image pull policy (auto-configured from global.imagePullPolicy, defaults to `IfNotPresent`)                                                            |
+| image.tag        | string | `""`                            | Overrides the image tag (default is chart appVersion)                                                                                                  |
+| image.digest     | string | `""`                            | Immutable sha256 digest; takes precedence over image.tag                                                                                               |
+| imagePullSecrets | list   | `[]`                            | Image pull secrets, used only when global.secrets.imageRegistry.secretName and global.imagePullSecrets are both empty                                  |
+| args             | list   | `[]`                            | Container arguments, appended after those the chart builds from config; set the metrics address with `config.metricsListenAddr`, not `-metrics-listen` |
 
 ### Service Account
 
@@ -229,6 +229,31 @@ themselves rather than around the old ones.
 
 The startup probe allows up to 15 minutes for long-running index migrations before liveness checks can restart the pod.
 
+By default, every probe checks `/health` on the API port, which every gateway
+image serves. A gateway that serves `/ready` also answers `/ready` and `/health`
+on the metrics port, `config.metricsListenAddr`. `/ready` answers `503` until
+the gateway starts serving and again from SIGTERM, so a stopping pod leaves the
+Service's endpoints. The metrics port keeps answering `/health` while the
+gateway drains in-flight requests and its queues, after the API port has stopped
+taking connections.
+
+> **Important:** Probe the metrics port only with Agent Gateway 1.4.0 or later,
+> or an image built from `main` at or after `sha-8aca023`. Older images don't
+> serve `/ready`, and their pods never become ready. With such an image, switch
+> the probes in your values:
+>
+> ```yaml
+> readinessProbe:
+>   httpGet:
+>     path: /ready
+>     port: metrics
+> livenessProbe:
+>   httpGet:
+>     port: metrics
+> ```
+>
+> These become the defaults when the chart's `appVersion` moves to 1.4.0.
+
 ### Database Configuration
 
 | Key                                   | Type   | Default | Description                                                                                                   |
@@ -289,16 +314,17 @@ All config values support global fallbacks when deployed via umbrella chart.
 
 #### Application Settings
 
-| Key                               | Type   | Default                       | Description                                                                            |
-| --------------------------------- | ------ | ----------------------------- | -------------------------------------------------------------------------------------- |
-| config.listenAddr                 | string | `":10000"`                    | Listen address                                                                         |
-| config.deploymentEnvironment      | string | `""`                          | Reported on audit events and used by gateway runtime policy                            |
-| config.upstreams.anthropicURL     | string | `"https://api.anthropic.com"` | Anthropic upstream URL                                                                 |
-| config.upstreams.openaiURL        | string | `"https://api.openai.com"`    | OpenAI upstream URL                                                                    |
-| config.signature.label            | string | `"sig"`                       | RFC 9421 signature label; must match the label Viper signs with                        |
-| config.signature.defaultSigMaxAge | string | `"60s"`                       | Default signature max age                                                              |
-| config.signature.defaultClockSkew | string | `"120s"`                      | Default clock skew allowance                                                           |
-| config.projectContext.mode        | string | `"disabled"`                  | `disabled`, `observe`, or `enforce`; requires config.plugins.enabled unless `disabled` |
+| Key                               | Type   | Default                       | Description                                                                                                                               |
+| --------------------------------- | ------ | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| config.listenAddr                 | string | `":10000"`                    | Listen address                                                                                                                            |
+| config.metricsListenAddr          | string | `":10001"`                    | Metrics listen address, passed as `-metrics-listen` and exposed as the container port `metrics`; its port must differ from `service.port` |
+| config.deploymentEnvironment      | string | `""`                          | Reported on audit events and used by gateway runtime policy                                                                               |
+| config.upstreams.anthropicURL     | string | `"https://api.anthropic.com"` | Anthropic upstream URL                                                                                                                    |
+| config.upstreams.openaiURL        | string | `"https://api.openai.com"`    | OpenAI upstream URL                                                                                                                       |
+| config.signature.label            | string | `"sig"`                       | RFC 9421 signature label; must match the label Viper signs with                                                                           |
+| config.signature.defaultSigMaxAge | string | `"60s"`                       | Default signature max age                                                                                                                 |
+| config.signature.defaultClockSkew | string | `"120s"`                      | Default clock skew allowance                                                                                                              |
+| config.projectContext.mode        | string | `"disabled"`                  | `disabled`, `observe`, or `enforce`; requires config.plugins.enabled unless `disabled`                                                    |
 
 #### Agent Registration Configuration
 
@@ -554,6 +580,26 @@ See [Model Routing](https://guardian.docs.eqtylab.io/llm-gateway/model-routing/)
 - [Prometheus metrics](docs/prometheus-metrics.md): the metrics port and scraping it
 - [Splunk HEC log forwarding](docs/splunk-hec-log-forwarding.md): OTLP log export through an OpenTelemetry Collector
 
+## Upgrading to config.metricsListenAddr
+
+The chart now sets the gateway's metrics address itself, from
+`config.metricsListenAddr` (default `:10001`), and passes it as
+`-metrics-listen`. If you set the address another way, move it to
+`config.metricsListenAddr` before upgrading:
+
+- `-metrics-listen` in `args`: the render fails unless it is
+  `-metrics-listen=<the same address>`.
+- `LLM_GATEWAY_METRICS_LISTEN` in `extraEnvVars`: the chart's flag would
+  override it, so the render fails unless its `value` is the same address.
+
+```yaml
+config:
+  metricsListenAddr: ":9090"
+```
+
+Then remove the old setting, and check that Prometheus scrapes the same port;
+see [Prometheus metrics](docs/prometheus-metrics.md).
+
 ## Upgrading from gateway-stack
 
 Earlier releases ran the LLM Gateway in the `gateway-stack` chart, which this chart replaces. Its values moved from `gateway-stack.*` to `llm-gateway.*`, and the resource names and selector labels changed, so Helm replaces the Deployment on upgrade. The umbrella chart fails to render while a `gateway-stack` key remains.
@@ -657,9 +703,13 @@ kubectl exec -it deployment/guardian-platform-llm-gateway -n guardian -- curl -s
 
 ## Health Endpoints
 
-| Endpoint      | Description                                   |
-| ------------- | --------------------------------------------- |
-| `GET /health` | Liveness, readiness, and startup probe target |
+| Endpoint      | Ports                        | Description                                                                                                            |
+| ------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `GET /health` | API; also metrics from 1.4.0 | Answers `200` while the process is serving. The default startup, liveness, and readiness probes use it on the API port |
+| `GET /ready`  | API and metrics, from 1.4.0  | Answers `200` once the gateway serves, and `503` before that and from SIGTERM                                          |
+
+With 1.4.0 or later, probe readiness with `/ready` and liveness with `/health`,
+both on the metrics port; see [Health Checks](#health-checks).
 
 ## Support
 

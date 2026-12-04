@@ -60,6 +60,35 @@
 requestCancelGrace (5 s) + queueDrainTimeout (20 s) + otelShutdownTimeout (5 s) */}}
 {{- $gatewayShutdownTail := 30 }}
 {{- $terminationGracePeriod := add (int $preStopSleep) (int $budget) $gatewayShutdownTail }}
+{{- $metricsListenAddr := toString .Values.config.metricsListenAddr }}
+{{- $metricsPort := trimPrefix ":" (regexFind ":[1-9][0-9]*$" $metricsListenAddr) }}
+{{- if or (not $metricsPort) (lt (int $metricsPort) 1) (gt (int $metricsPort) 65535) }}
+{{- fail (printf "config.metricsListenAddr must end in :<port>, a port from 1 to 65535 without leading zeros (got %q)" $metricsListenAddr) }}
+{{- end }}
+{{- if eq (int $metricsPort) (int .Values.service.port) }}
+{{- fail (printf "config.metricsListenAddr uses port %d, which is service.port; the metrics port must differ from the API port" (int $metricsPort)) }}
+{{- end }}
+{{- range .Values.args }}
+{{- $arg := toString . }}
+{{- if has $arg (list "-metrics-listen" "--metrics-listen") }}
+{{- fail "set the metrics address with config.metricsListenAddr, not -metrics-listen in args" }}
+{{- end }}
+{{- range $prefix := list "-metrics-listen=" "--metrics-listen=" }}
+{{- if and (hasPrefix $prefix $arg) (ne (trimPrefix $prefix $arg) $metricsListenAddr) }}
+{{- fail (printf "args sets %s, which differs from config.metricsListenAddr (%q); the chart's -metrics-listen flag and metrics port use config.metricsListenAddr, so set the metrics address there" $arg $metricsListenAddr) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range .Values.extraEnvVars }}
+{{- if eq (toString .name) "LLM_GATEWAY_METRICS_LISTEN" }}
+{{- if not (hasKey . "value") }}
+{{- fail "extraEnvVars sets LLM_GATEWAY_METRICS_LISTEN without a value, and the chart's -metrics-listen flag overrides it; set the metrics address with config.metricsListenAddr" }}
+{{- end }}
+{{- if ne (toString .value) $metricsListenAddr }}
+{{- fail (printf "extraEnvVars sets LLM_GATEWAY_METRICS_LISTEN=%q, which differs from config.metricsListenAddr (%q); the chart's -metrics-listen flag overrides it, so set the metrics address with config.metricsListenAddr" (toString .value) $metricsListenAddr) }}
+{{- end }}
+{{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -161,6 +190,7 @@ spec:
             # Server Configuration
             # ========================================================================
             - -listen={{ .Values.config.listenAddr }}
+            - {{ printf "-metrics-listen=%s" $metricsListenAddr | quote }}
             {{- if .Values.config.deploymentEnvironment }}
             - {{ printf "-deployment-environment=%s" .Values.config.deploymentEnvironment | quote }}
             {{- end }}
@@ -366,6 +396,9 @@ spec:
           ports:
             - name: http
               containerPort: {{ .Values.service.port }}
+              protocol: TCP
+            - name: metrics
+              containerPort: {{ int $metricsPort }}
               protocol: TCP
           {{- if gt (int $preStopSleep) 0 }}
           lifecycle:
