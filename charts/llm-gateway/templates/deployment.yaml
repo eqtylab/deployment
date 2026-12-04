@@ -47,6 +47,19 @@
 {{- $gcsSecretKey := $storageSecrets.gcs.key | default "serviceAccountJson" }}
 {{- $gcsMountPath := $storage.gcs.mountPath | default "/run/secrets/guardian-plugin-artifact-gcs" }}
 {{- $gcsCredentials := and $plugins.enabled (eq $storage.provider "gcs") $storageSecrets.gcs.name }}
+{{- $shutdown := .Values.shutdown | default dict }}
+{{- $budget := $shutdown.budgetSeconds }}
+{{- if or (not (has (kindOf $budget) (list "int" "int64" "float64"))) (ne (float64 $budget) (float64 (int $budget))) (lt (int $budget) 1) }}
+{{- fail (printf "shutdown.budgetSeconds must be a whole number of seconds, at least 1 (got %v)" $budget) }}
+{{- end }}
+{{- $preStopSleep := $shutdown.preStopSleepSeconds }}
+{{- if or (not (has (kindOf $preStopSleep) (list "int" "int64" "float64"))) (ne (float64 $preStopSleep) (float64 (int $preStopSleep))) (lt (int $preStopSleep) 0) }}
+{{- fail (printf "shutdown.preStopSleepSeconds must be a whole number of seconds, at least 0 (got %v)" $preStopSleep) }}
+{{- end }}
+{{- /* Fixed shutdown time after the budget, from eqtylab/guardian services/llm-gateway/service/cmd/guardian-gateway:
+requestCancelGrace (5 s) + queueDrainTimeout (20 s) + otelShutdownTimeout (5 s) */}}
+{{- $gatewayShutdownTail := 30 }}
+{{- $terminationGracePeriod := add (int $preStopSleep) (int $budget) $gatewayShutdownTail }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -56,6 +69,15 @@ metadata:
 spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  {{- with .Values.strategy }}
+  {{- $strategyType := .type | default "RollingUpdate" }}
+  strategy:
+    type: {{ $strategyType }}
+    {{- if and (eq $strategyType "RollingUpdate") .rollingUpdate }}
+    rollingUpdate:
+      {{- toYaml .rollingUpdate | nindent 6 }}
+    {{- end }}
   {{- end }}
   selector:
     matchLabels:
@@ -95,6 +117,7 @@ spec:
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      terminationGracePeriodSeconds: {{ $terminationGracePeriod }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -102,6 +125,16 @@ spec:
       {{- with .Values.affinity }}
       affinity:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- range .Values.topologySpreadConstraints }}
+        {{- $constraint := deepCopy . }}
+        {{- if not $constraint.labelSelector }}
+        {{- $_ := set $constraint "labelSelector" (dict "matchLabels" (include "llm-gateway.selectorLabels" $ | fromYaml)) }}
+        {{- end }}
+        - {{- toYaml $constraint | nindent 10 }}
+        {{- end }}
       {{- end }}
       {{- with .Values.tolerations }}
       tolerations:
@@ -225,6 +258,8 @@ spec:
             # ========================================================================
             - name: LLM_GATEWAY_SERVICE_VERSION
               value: {{ .Chart.Version | quote }}
+            - name: LLM_GATEWAY_SHUTDOWN_TIMEOUT
+              value: {{ printf "%ds" (int $budget) | quote }}
 
             # ========================================================================
             # Database Configuration
@@ -332,6 +367,12 @@ spec:
             - name: http
               containerPort: {{ .Values.service.port }}
               protocol: TCP
+          {{- if gt (int $preStopSleep) 0 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/usr/bin/sleep", {{ int $preStopSleep | toString | quote }}]
+          {{- end }}
           {{- with .Values.startupProbe }}
           startupProbe:
             {{- toYaml . | nindent 12 }}

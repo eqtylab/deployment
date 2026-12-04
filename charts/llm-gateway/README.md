@@ -155,36 +155,60 @@ When deployed via the umbrella chart, these global values are automatically used
 
 ### Resources
 
-| Key                                           | Type   | Default | Description                          |
-| --------------------------------------------- | ------ | ------- | ------------------------------------ |
-| resources                                     | object | `{}`    | CPU/Memory resource requests/limits  |
-| autoscaling.enabled                           | bool   | `false` | Enable horizontal pod autoscaling    |
-| autoscaling.minReplicas                       | int    | `1`     | Minimum number of replicas           |
-| autoscaling.maxReplicas                       | int    | `10`    | Maximum number of replicas           |
-| autoscaling.targetCPUUtilizationPercentage    | int    | `80`    | Target CPU utilization percentage    |
-| autoscaling.targetMemoryUtilizationPercentage | int    | `80`    | Target memory utilization percentage |
+| Key                                           | Type   | Default | Description                                                        |
+| --------------------------------------------- | ------ | ------- | ------------------------------------------------------------------ |
+| resources.requests.cpu                        | string | `100m`  | CPU request; a starting point, set your own from measured usage    |
+| resources.requests.memory                     | string | `256Mi` | Memory request; a starting point, set your own from measured usage |
+| autoscaling.enabled                           | bool   | `false` | Enable horizontal pod autoscaling                                  |
+| autoscaling.minReplicas                       | int    | `1`     | Minimum number of replicas                                         |
+| autoscaling.maxReplicas                       | int    | `10`    | Maximum number of replicas                                         |
+| autoscaling.targetCPUUtilizationPercentage    | int    | `80`    | Target CPU utilization percentage                                  |
+| autoscaling.targetMemoryUtilizationPercentage | int    | `80`    | Target memory utilization percentage                               |
 
-> **Note:** Resources are empty by default. For production, set appropriate requests and limits (recommended: cpu 100m-500m, memory 256Mi-512Mi).
+> **Note:** The chart sets CPU and memory requests and no limits. The requests
+> are starting points; set your own from measured usage. Set `resources: null`
+> to render no requests.
 
 ### High Availability
 
-| Key                                | Type | Default | Description                                                                                                                             |
-| ---------------------------------- | ---- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| podDisruptionBudget.enabled        | bool | `true`  | Enable Pod Disruption Budget                                                                                                            |
-| podDisruptionBudget.minAvailable   | int  | `1`     | Minimum available pods during disruptions (only rendered when replicaCount, or autoscaling.minReplicas with autoscaling on, is above 1) |
-| podDisruptionBudget.maxUnavailable | int  | `1`     | Maximum unavailable pods during disruptions (only rendered otherwise)                                                                   |
+| Key                                   | Type   | Default         | Description                                                                                                                             |
+| ------------------------------------- | ------ | --------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| podDisruptionBudget.enabled           | bool   | `true`          | Enable Pod Disruption Budget                                                                                                            |
+| podDisruptionBudget.minAvailable      | int    | `1`             | Minimum available pods during disruptions (only rendered when replicaCount, or autoscaling.minReplicas with autoscaling on, is above 1) |
+| podDisruptionBudget.maxUnavailable    | int    | `1`             | Maximum unavailable pods during disruptions (only rendered otherwise)                                                                   |
+| strategy.type                         | string | `RollingUpdate` | Deployment strategy; `rollingUpdate` is rendered only with `RollingUpdate`                                                              |
+| strategy.rollingUpdate.maxSurge       | int    | `1`             | Pods created above the replica count during a rollout                                                                                   |
+| strategy.rollingUpdate.maxUnavailable | int    | `0`             | Pods that may be unavailable during a rollout                                                                                           |
+| shutdown.budgetSeconds                | int    | `60`            | Seconds a stopping gateway lets in-flight requests and streams finish; passed as `LLM_GATEWAY_SHUTDOWN_TIMEOUT`, at least 1             |
+| shutdown.preStopSleepSeconds          | int    | `10`            | Seconds the pod waits before SIGTERM so endpoints are removed first; `0` removes the preStop hook                                       |
 
 > **Note:** The LLM Gateway supports one replica for now. Its audit queue, plugin end queue, plugin artifact cache, and configuration cache are local to each pod. Keep `replicaCount` at `1` and leave `autoscaling.enabled` off, because autoscaling would add pods up to `autoscaling.maxReplicas`. This section will be updated when more than one replica is supported.
 
+The pod's `terminationGracePeriodSeconds` is derived as
+`shutdown.preStopSleepSeconds + shutdown.budgetSeconds + 30`, which is 100
+seconds with the defaults. The 30 seconds are fixed in the gateway: 5 for
+canceled requests to return, 20 for the audit and plugin queues to drain, and 5
+for telemetry. The grace period has no value of its own, so it always covers the
+budget; change it through `shutdown.budgetSeconds` and
+`shutdown.preStopSleepSeconds`. A gateway image without the shutdown budget
+ignores `LLM_GATEWAY_SHUTDOWN_TIMEOUT`. The preStop hook runs `/usr/bin/sleep` in
+the gateway image.
+
 ### Node Scheduling
 
-| Key            | Type   | Default | Description                                              |
-| -------------- | ------ | ------- | -------------------------------------------------------- |
-| nodeSelector   | object | `{}`    | Node labels for pod assignment                           |
-| tolerations    | list   | `[]`    | Tolerations for pod assignment                           |
-| hostAliases    | list   | `[]`    | Optional pod host aliases (local qualification DNS only) |
-| affinity       | object | `{}`    | Affinity rules for pod assignment                        |
-| initContainers | list   | `[]`    | Init containers to add to the pod                        |
+| Key                       | Type   | Default                      | Description                                                                                        |
+| ------------------------- | ------ | ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| nodeSelector              | object | `{}`                         | Node labels for pod assignment                                                                     |
+| tolerations               | list   | `[]`                         | Tolerations for pod assignment                                                                     |
+| hostAliases               | list   | `[]`                         | Optional pod host aliases (local qualification DNS only)                                           |
+| affinity                  | object | `{}`                         | Affinity rules for pod assignment                                                                  |
+| topologySpreadConstraints | list   | Spread by zone, then by node | `ScheduleAnyway` on `topology.kubernetes.io/zone` then `kubernetes.io/hostname`; `[]` turns it off |
+| initContainers            | list   | `[]`                         | Init containers to add to the pod                                                                  |
+
+An entry in `topologySpreadConstraints` without a `labelSelector` gets one that
+matches this release's gateway pods. The default entries set
+`matchLabelKeys: [pod-template-hash]`, so a rollout spreads the new pods among
+themselves rather than around the old ones.
 
 ### Health Checks
 

@@ -4364,15 +4364,18 @@ llm-gateway:
       #     - llmgateway.guardian.example.com
 
   # -- Resource Configuration
-  # @default -- `{}`
-  # CPU and memory resource requests and limits
-  resources: {}
-    # requests:
-    #   cpu: 100m
-    #   memory: 256Mi
-    # limits:
-    #   cpu: 500m
-    #   memory: 512Mi
+  # @default -- See values below
+  # CPU and memory requests; no limits are set
+  # Starting points; set your own from measured usage
+  # Set `resources: null` to render none
+  resources:
+    requests:
+      # -- CPU Request
+      # @default -- `100m`
+      cpu: 100m
+      # -- Memory Request
+      # @default -- `256Mi`
+      memory: 256Mi
 
   # -- Autoscaling Configuration
   # @default -- See values below
@@ -4409,6 +4412,40 @@ llm-gateway:
     # Setting this to `0` may block node drains and cluster upgrades
     maxUnavailable: 1
 
+  # -- Deployment Strategy
+  # @default -- See values below
+  # rollingUpdate is rendered only when type is RollingUpdate
+  strategy:
+    # -- Strategy Type
+    # @default -- `RollingUpdate`
+    type: RollingUpdate
+    # -- Rolling Update Settings
+    # @default -- See values below
+    rollingUpdate:
+      # -- Max Surge
+      # @default -- `1`
+      maxSurge: 1
+      # -- Max Unavailable
+      # @default -- `0`
+      maxUnavailable: 0
+
+  # -- Graceful Shutdown
+  # @default -- See values below
+  # terminationGracePeriodSeconds is derived as preStopSleepSeconds + budgetSeconds + 30,
+  # 100 with the defaults, and has no override
+  shutdown:
+    # -- Shutdown Budget
+    # @default -- `60`
+    # Seconds a stopping gateway lets in-flight requests and streams finish before canceling them
+    # Passed as LLM_GATEWAY_SHUTDOWN_TIMEOUT; a whole number, at least 1
+    # Gateway images without this setting ignore it
+    budgetSeconds: 60
+    # -- PreStop Sleep
+    # @default -- `10`
+    # Seconds the pod runs /usr/bin/sleep before the gateway receives SIGTERM
+    # `0` removes the preStop hook
+    preStopSleepSeconds: 10
+
   # -- Node Selector
   # @default -- `{}`
   # Node labels for pod assignment
@@ -4423,6 +4460,22 @@ llm-gateway:
   # @default -- `{}`
   # Affinity rules for pod assignment
   affinity: {}
+
+  # -- Topology Spread Constraints
+  # @default -- Spread by zone, then by node
+  # An entry without a labelSelector gets one that matches this release's gateway pods
+  # Set to `[]` to turn spreading off
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: ScheduleAnyway
+      matchLabelKeys:
+        - pod-template-hash
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      matchLabelKeys:
+        - pod-template-hash
 
   # -- Init Containers
   # @default -- `[]`

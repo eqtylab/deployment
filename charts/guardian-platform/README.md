@@ -729,16 +729,17 @@ Credential and lineage service settings. See [integrity-service/README.md](../in
 
 Agent Gateway signing proxy settings. See [llm-gateway/README.md](../llm-gateway/README.md) for complete documentation.
 
-| Key                                      | Type   | Default        | Description                                                                                |
-| ---------------------------------------- | ------ | -------------- | ------------------------------------------------------------------------------------------ |
-| llm-gateway.enabled                      | bool   | `false`        | Enable the LLM Gateway                                                                     |
-| llm-gateway.replicaCount                 | int    | `1`            | Number of replicas                                                                         |
-| llm-gateway.ingress.enabled              | bool   | `false`        | Enable ingress                                                                             |
-| llm-gateway.config.deploymentEnvironment | string | `"production"` | Reported on audit events and used by gateway runtime policy                                |
-| llm-gateway.config.registration.enabled  | bool   | `false`        | Enable agent registration; reads global.secrets.controlPlane and global.secrets.llmGateway |
-| llm-gateway.config.authServiceBaseURL    | string | `""`           | Auth Service URL for API-key enrollment; empty disables it                                 |
-| llm-gateway.config.plugins.enabled       | bool   | `false`        | Enable the plugin runtime                                                                  |
-| llm-gateway.config.projectContext.mode   | string | `"disabled"`   | `disabled`, `observe`, or `enforce`; requires the plugin runtime unless `disabled`         |
+| Key                                      | Type   | Default        | Description                                                                                   |
+| ---------------------------------------- | ------ | -------------- | --------------------------------------------------------------------------------------------- |
+| llm-gateway.enabled                      | bool   | `false`        | Enable the LLM Gateway                                                                        |
+| llm-gateway.replicaCount                 | int    | `1`            | Number of replicas                                                                            |
+| llm-gateway.ingress.enabled              | bool   | `false`        | Enable ingress                                                                                |
+| llm-gateway.shutdown.budgetSeconds       | int    | `60`           | Seconds a stopping gateway lets requests and streams finish; the grace period derives from it |
+| llm-gateway.config.deploymentEnvironment | string | `"production"` | Reported on audit events and used by gateway runtime policy                                   |
+| llm-gateway.config.registration.enabled  | bool   | `false`        | Enable agent registration; reads global.secrets.controlPlane and global.secrets.llmGateway    |
+| llm-gateway.config.authServiceBaseURL    | string | `""`           | Auth Service URL for API-key enrollment; empty disables it                                    |
+| llm-gateway.config.plugins.enabled       | bool   | `false`        | Enable the plugin runtime                                                                     |
+| llm-gateway.config.projectContext.mode   | string | `"disabled"`   | `disabled`, `observe`, or `enforce`; requires the plugin runtime unless `disabled`            |
 
 ### HAProxy Ingress Configuration
 
