@@ -644,6 +644,31 @@ secrets:
         # @default -- `connectionString`
         connectionString: "connectionString"
 
+  # -- Valkey Secret
+  # @default -- See values below
+  # Valkey where replicas share replay nonces (docs/valkey.md). An empty name
+  # keeps them in each pod's memory
+  valkey:
+    # -- Secret Name
+    # @default -- `""`
+    name: ""
+    # -- Secret Keys
+    # @default -- See values below
+    keys:
+      # -- URL Key
+      # @default -- `url`
+      # redis://host:port, or rediss://host:port for TLS
+      url: "url"
+      # -- Password Key
+      # @default -- `password`
+      # Empty for a Valkey without authentication
+      password: "password"
+      # -- CA Certificate Key
+      # @default -- `ca.crt`
+      # PEM of the CAs that sign Valkey's certificate; needs a rediss:// URL.
+      # Empty verifies against the system roots
+      caCert: "ca.crt"
+
 # =============================================================================
 # EXTRA CONFIGURATION
 # =============================================================================

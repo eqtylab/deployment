@@ -312,6 +312,19 @@ Only configure the section matching config.plugins.artifactStorage.provider:
 | secrets.pluginArtifactStorage.azure.keys.accountKey       | string | Key holding the account key (defaults to `accountKey`)                               |
 | secrets.pluginArtifactStorage.azure.keys.connectionString | string | Key holding the connection string (defaults to `connectionString`)                   |
 
+#### Valkey Secret
+
+Valkey shares replay nonces across the LLM Gateway's replicas, so a replayed signed request is refused by every replica. With no Secret, each pod keeps them in its own memory. See [docs/valkey.md](../../docs/valkey.md) for the Memorystore instances and their `guardian-valkey` Secrets.
+
+| Key                          | Type   | Description                                                                                                                    |
+| ---------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| secrets.valkey.name          | string | Secret holding the Valkey URL, password and CA certificate; empty keeps replay nonces in each pod's memory                     |
+| secrets.valkey.keys.url      | string | Key holding the URL, `redis://host:port` or `rediss://host:port` for TLS (defaults to `url`)                                   |
+| secrets.valkey.keys.password | string | Key holding the password, such as Memorystore's auth token (defaults to `password`); empty for a Valkey without authentication |
+| secrets.valkey.keys.caCert   | string | Key holding the PEM of the CAs that sign Valkey's certificate (defaults to `ca.crt`); empty verifies against the system roots  |
+
+The CA certificate is mounted under `/run/secrets/guardian-valkey` and needs a `rediss://` URL. A Secret change doesn't restart the pods; restart the LLM Gateway after changing it.
+
 ### Application Configuration
 
 All config values support global fallbacks when deployed via umbrella chart.

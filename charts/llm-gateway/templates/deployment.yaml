@@ -38,6 +38,9 @@
 {{- end }}
 {{- $dsnSecretName := required "externalDatabase.dsnSecretKeyRef.name (or global.secrets.database.secretName) is required" (.Values.externalDatabase.dsnSecretKeyRef.name | default (((.Values.global).secrets).database).secretName) }}
 {{- $dsnSecretKey := .Values.externalDatabase.dsnSecretKeyRef.key | default ((((.Values.global).secrets).database).keys).gatewayDsn | default "gateway-dsn" }}
+{{- $valkey := .Values.secrets.valkey | default dict }}
+{{- $valkeyKeys := $valkey.keys | default dict }}
+{{- $valkeyMountPath := "/run/secrets/guardian-valkey" }}
 {{- $globalLLMGateway := (((.Values.global).secrets).llmGateway) | default dict }}
 {{- $llmGatewaySecretName := .Values.secrets.llmGateway.name | default $globalLLMGateway.secretName }}
 {{- $usesPlatformLLMGatewaySecret := has (.Values.secrets.llmGateway.name | default "") (list "" $globalLLMGateway.secretName) }}
@@ -304,6 +307,28 @@ spec:
                 secretKeyRef:
                   name: {{ $dsnSecretName | quote }}
                   key: {{ $dsnSecretKey | quote }}
+            {{- if $valkey.name }}
+
+            # ========================================================================
+            # Valkey Configuration
+            # ========================================================================
+            - name: LLM_GATEWAY_VALKEY_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $valkey.name | quote }}
+                  key: {{ required "secrets.valkey.keys.url is required when secrets.valkey.name is set" $valkeyKeys.url | quote }}
+            {{- if $valkeyKeys.password }}
+            - name: LLM_GATEWAY_VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $valkey.name | quote }}
+                  key: {{ $valkeyKeys.password | quote }}
+            {{- end }}
+            {{- if $valkeyKeys.caCert }}
+            - name: LLM_GATEWAY_VALKEY_CA_FILE
+              value: {{ printf "%s/%s" $valkeyMountPath $valkeyKeys.caCert | quote }}
+            {{- end }}
+            {{- end }}
 
             # ========================================================================
             # Agent Registration Configuration
@@ -427,6 +452,11 @@ spec:
               mountPath: /tmp
             - name: audit-queue
               mountPath: {{ .Values.config.audit.queueDir | quote }}
+            {{- if and $valkey.name $valkeyKeys.caCert }}
+            - name: valkey-ca
+              mountPath: {{ $valkeyMountPath | quote }}
+              readOnly: true
+            {{- end }}
             {{- if $plugins.enabled }}
             - name: plugin-end-queue
               mountPath: {{ $plugins.endQueueDir | quote }}
@@ -448,6 +478,14 @@ spec:
           emptyDir: {}
         - name: audit-queue
           emptyDir: {}
+        {{- if and $valkey.name $valkeyKeys.caCert }}
+        - name: valkey-ca
+          secret:
+            secretName: {{ $valkey.name | quote }}
+            items:
+              - key: {{ $valkeyKeys.caCert | quote }}
+                path: {{ $valkeyKeys.caCert | quote }}
+        {{- end }}
         {{- if $plugins.enabled }}
         - name: plugin-end-queue
           emptyDir: {}
