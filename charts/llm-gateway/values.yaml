@@ -327,7 +327,11 @@ readinessProbe:
 
 # -- External Database Configuration
 # @default -- See values below
-# The registry and audit store the LLM Gateway shares with the Control Plane
+# The registry and audit store the LLM Gateway shares with the Control Plane.
+# Each replica holds its pool (LLM_GATEWAY_DB_MAX_OPEN_CONNS, 16 by default)
+# plus 2 connections, one of them a LISTEN session, so point the DSN at
+# Postgres or a session-mode pooler, never a transaction-mode one such as
+# PgBouncer's
 externalDatabase:
   # -- DSN Secret Reference
   # @default -- See values below
