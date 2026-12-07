@@ -146,7 +146,8 @@ LoadBalancer.
 > `helm uninstall` leaves it behind (delete it with
 > `kubectl delete globals.ingress.v3.haproxy.org <name>`), and a
 > `helm rollback` to the first revision deletes it, so HAProxy runs with its
-> 16 KB default until the next upgrade.
+> 16 KB default until the next upgrade. With Helm 3, the upgrade that adopts
+> it does not apply a change to `globalResource.spec`; the next upgrade does.
 
 > **Upgrade note:** While `haproxyIngress.globalResource.create` is `true`
 > (the default), the controller takes its global section from the `Global`
