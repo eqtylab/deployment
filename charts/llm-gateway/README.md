@@ -11,7 +11,7 @@ Key capabilities:
 - **Request Verification**: Verifies RFC 9421 message signatures from registered agents
 - **Agent Registration**: Enrolls agents with registration tokens the Control Plane issues, or with Auth Service API keys
 - **Plugin Runtime**: Runs signed plugins from the Control Plane's artifact storage, with store-backed or environment secrets
-- **Audit Logging**: Records every request to the shared database through a local queue
+- **Audit Logging**: Records every request to the shared database (through a local queue in 1.3.0, or an in-memory buffer from 1.4.0)
 
 ## Configuration Model
 
@@ -182,7 +182,20 @@ When deployed via the umbrella chart, these global values are automatically used
 | shutdown.budgetSeconds                | int    | `60`            | Seconds a stopping gateway lets in-flight requests and streams finish; passed as `LLM_GATEWAY_SHUTDOWN_TIMEOUT`, at least 1             |
 | shutdown.preStopSleepSeconds          | int    | `10`            | Seconds the pod waits before SIGTERM so endpoints are removed first; `0` removes the preStop hook                                       |
 
-> **Note:** The LLM Gateway supports one replica for now. Its audit queue, plugin end queue, plugin artifact cache, and configuration cache are local to each pod. Keep `replicaCount` at `1` and leave `autoscaling.enabled` off, because autoscaling would add pods up to `autoscaling.maxReplicas`. This section will be updated when more than one replica is supported.
+> **Note:** Running more than one replica requires Agent Gateway 1.4.0 or later
+> with Valkey (`secrets.valkey.name`, or `valkey.enabled: true` for evaluations
+> and demos) so every replica shares replay nonces, the certification badge
+> ledger, and the VirusTotal rate limit and upload claims. Without Valkey, a
+> single replica keeps them in memory. On 1.3.0 images (which have no Valkey
+> support and use pod-local disk queues), keep `replicaCount` at `1` and leave
+> `autoscaling.enabled` off. From 1.4.0, what stays per-pod is safe across
+> replicas: the plugin artifact cache is per pod, keyed and checked by artifact
+> digest (`artifact_sha256`) from the registry database; configuration caches
+> refresh via Postgres `LISTEN` and polling; audit records wait in a per-pod
+> in-memory buffer that flushes to Postgres continuously and during graceful
+> shutdown; and `request.end` plugin work is queued in Postgres so any replica
+> can finish it. The render-time guard requiring Valkey above one replica takes
+> effect when the chart's `appVersion` moves to 1.4.0.
 
 The pod's `terminationGracePeriodSeconds` is derived as
 `shutdown.preStopSleepSeconds + shutdown.budgetSeconds + 30`, which is 100
@@ -256,14 +269,16 @@ taking connections.
 
 ### Database Configuration
 
-| Key                                   | Type   | Default | Description                                                                                                   |
-| ------------------------------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------- |
-| externalDatabase.dsnSecretKeyRef.name | string | `""`    | Secret holding the gateway DSN (auto-configured from global.secrets.database.secretName)                      |
-| externalDatabase.dsnSecretKeyRef.key  | string | `""`    | Key holding the DSN (auto-configured from global.secrets.database.keys.gatewayDsn, defaults to `gateway-dsn`) |
+| Key                                   | Type   | Default | Description                                                                                                                   |
+| ------------------------------------- | ------ | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| externalDatabase.dsnSecretKeyRef.name | string | `""`    | Secret holding the gateway DSN (auto-configured from global.secrets.database.secretName)                                      |
+| externalDatabase.dsnSecretKeyRef.key  | string | `""`    | Key holding the DSN (auto-configured from global.secrets.database.keys.gatewayDsn, defaults to `gateway-dsn`)                 |
+| externalDatabase.pool.maxOpenConns    | int    | `null`  | Per-pod database pool max open connections (`LLM_GATEWAY_DB_MAX_OPEN_CONNS`); `null` leaves the gateway default `16` (1.4.0+) |
+| externalDatabase.pool.maxIdleConns    | int    | `null`  | Per-pod database pool max idle connections (`LLM_GATEWAY_DB_MAX_IDLE_CONNS`); `null` leaves `min(8, maxOpenConns)` (1.4.0+)   |
 
 The LLM Gateway and the Control Plane share one database, and the LLM Gateway runs its migrations at startup. The DSN names the host, database, and credentials, so the LLM Gateway reads no `global.postgresql` settings. URL-encode credentials that contain reserved URI characters.
 
-From Guardian Platform 1.4, each replica holds at most `LLM_GATEWAY_DB_MAX_OPEN_CONNS` connections in its database pool, 16 by default; the chart passes one DSN, so a replica has one pool. Each replica also holds one connection of its own, outside the pool, on which it runs `LISTEN` for the change notices Postgres sends when routing data, provider keys, agents' profiles, organizations and memberships, plugin configurations or plugin secrets change. Budget `LLM_GATEWAY_DB_MAX_OPEN_CONNS` + 2 connections per replica, 18 by default: the pool, the `LISTEN` connection, and one more held outside the pool. Count the most replicas that run at once: during a rollout that is `replicaCount` plus `strategy.rollingUpdate.maxSurge`, and a stopping replica keeps its connections until its grace period ends. Together with the Control Plane's connections, the total must fit the Postgres server's `max_connections` less its reserved connections. To lower the pool limit, set `LLM_GATEWAY_DB_MAX_OPEN_CONNS` in `extraEnvVars`.
+From Guardian Platform 1.4, each replica holds at most `externalDatabase.pool.maxOpenConns` (`LLM_GATEWAY_DB_MAX_OPEN_CONNS`) connections in its database pool, 16 by default; the chart passes one DSN, so a replica has one pool. Each replica also holds one connection of its own, outside the pool, on which it runs `LISTEN` for the change notices Postgres sends when routing data, provider keys, agents' profiles, organizations and memberships, plugin configurations or plugin secrets change. Budget `externalDatabase.pool.maxOpenConns` + 2 connections per replica, 18 by default: the pool, the `LISTEN` connection, and one more held outside the pool. Count the most replicas that run at once: during a rollout that is `replicaCount` plus `strategy.rollingUpdate.maxSurge`, and a stopping replica keeps its connections until its grace period ends. Together with the Control Plane's connections, the total must fit the Postgres server's `max_connections` less its reserved connections. To tune the pool limits, set `externalDatabase.pool.maxOpenConns` and (optionally) `externalDatabase.pool.maxIdleConns`.
 
 `LISTEN` needs a session that keeps one server connection, so don't put a pooler in transaction mode, such as PgBouncer with `pool_mode = transaction`, between the LLM Gateway and Postgres. Point the DSN at Postgres itself, or at a pooler in session mode. If the `LISTEN` connection can't be made, the gateway keeps serving and retries, and changes reach each replica within its caches' 15- or 30-second refresh instead, except a rotated plugin secret, which the refresh doesn't pick up: a replica resolves plugin secrets only when it compiles a newly activated plugin configuration, so it keeps the old value until the next activation or a restart.
 
@@ -314,16 +329,51 @@ Only configure the section matching config.plugins.artifactStorage.provider:
 
 #### Valkey Secret
 
-Valkey shares replay nonces across the LLM Gateway's replicas, so a replayed signed request is refused by every replica. With no Secret, each pod keeps them in its own memory. See [docs/valkey.md](../../docs/valkey.md) for the Memorystore instances and their `guardian-valkey` Secrets.
+Valkey shares replay nonces, the certification badge ledger, and the VirusTotal rate limit and upload claims across Agent Gateway 1.4.0+ replicas (1.3.0 images ignore Valkey environment variables). Configure either `secrets.valkey.name` (an external Valkey) or `valkey.enabled: true` (the bundled evaluation Valkey); the two cannot be combined. Without Valkey, a single replica keeps them in memory. See [docs/valkey.md](../../docs/valkey.md) for the Memorystore instances and their `guardian-valkey` Secrets.
 
 | Key                          | Type   | Description                                                                                                                    |
 | ---------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| secrets.valkey.name          | string | Secret holding the Valkey URL, password and CA certificate; empty keeps replay nonces in each pod's memory                     |
+| secrets.valkey.name          | string | Secret holding the Valkey URL, password and CA certificate; cannot be combined with `valkey.enabled`                           |
 | secrets.valkey.keys.url      | string | Key holding the URL, `redis://host:port` or `rediss://host:port` for TLS (defaults to `url`)                                   |
 | secrets.valkey.keys.password | string | Key holding the password, such as Memorystore's auth token (defaults to `password`); empty for a Valkey without authentication |
 | secrets.valkey.keys.caCert   | string | Key holding the PEM of the CAs that sign Valkey's certificate (defaults to `ca.crt`); empty verifies against the system roots  |
 
 The CA certificate is mounted under `/run/secrets/guardian-valkey` and needs a `rediss://` URL. A Secret change doesn't restart the pods; restart the LLM Gateway after changing it.
+
+#### Bundled Valkey (Evaluations and Demos Only)
+
+> **Warning:** The bundled single-node Valkey is for evaluations and demos with
+> Agent Gateway 1.4.0 or later; do not use it in production. It runs as a single
+> replica with `Recreate` strategy, no persistence (`--save "" --appendonly no`),
+> and `--maxmemory-policy noeviction`. A Valkey restart empties the nonce store,
+> so replay protection falls back to each pod's memory until keys refill.
+
+| Key                              | Type   | Default           | Description                                                                                                                           |
+| -------------------------------- | ------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| valkey.enabled                   | bool   | `false`           | Deploy a single-node in-cluster Valkey; cannot be combined with `secrets.valkey.name`                                                 |
+| valkey.image.repository          | string | `"valkey/valkey"` | Valkey container image repository (`global.imageRegistryOverride` and `global.imageRepositoryPrefixOverride` do not apply)            |
+| valkey.image.tag                 | string | `"9.1.4"`         | Pinned Valkey image tag                                                                                                               |
+| valkey.image.pullPolicy          | string | `"IfNotPresent"`  | Valkey image pull policy                                                                                                              |
+| valkey.port                      | int    | `6379`            | Valkey Service and container port                                                                                                     |
+| valkey.password                  | string | `""`              | Password written to `<fullname>-valkey` Secret; empty generates a 32-character password preserved across upgrades                     |
+| valkey.maxmemory                 | string | `""`              | Passed as `--maxmemory`; empty defaults to 75% of `valkey.resources.limits.memory` (`192mb` for `256Mi`); fails if `>= limits.memory` |
+| valkey.resources.requests.cpu    | string | `50m`             | Bundled Valkey CPU request                                                                                                            |
+| valkey.resources.requests.memory | string | `128Mi`           | Bundled Valkey memory request                                                                                                         |
+| valkey.resources.limits.memory   | string | `256Mi`           | Bundled Valkey memory limit (keep above `valkey.maxmemory`)                                                                           |
+| valkey.nodeSelector              | object | `null`            | Bundled Valkey node selector (`null` inherits `nodeSelector`; set `{}` for none)                                                      |
+| valkey.tolerations               | list   | `null`            | Bundled Valkey tolerations (`null` inherits `tolerations`; set `[]` for none)                                                         |
+| valkey.affinity                  | object | `null`            | Bundled Valkey affinity (`null` inherits `affinity.nodeAffinity` only; set `{}` for none)                                             |
+
+> **Note:** When `valkey.password` is set (or found via `lookup`), both the
+> gateway and bundled Valkey Deployments carry a scrypt-derived
+> `checksum/valkey-password` annotation (scoped to the Valkey fullname and
+> release namespace) so password changes roll them together. An explicit
+> `valkey.password` must be long and random (the chart-generated password
+> already is). On a fresh install with `valkey.password` empty, the first
+> `helm upgrade` adds the checksum and restarts the gateway and Valkey once,
+> which empties the nonce store. Under `helm template`, `helm diff`, or GitOps
+> tools where `lookup` returns empty, set `valkey.password` explicitly or the
+> generated password rotates on every render.
 
 ### Application Configuration
 
@@ -353,14 +403,26 @@ All config values support global fallbacks when deployed via umbrella chart.
 
 #### Audit Configuration
 
-| Key                        | Type   | Default                           | Description                               |
-| -------------------------- | ------ | --------------------------------- | ----------------------------------------- |
-| config.audit.enabled       | bool   | `true`                            | Enable audit logging                      |
-| config.audit.queueDir      | string | `"/var/lib/guardian/audit-queue"` | Audit queue directory, an emptyDir volume |
-| config.audit.queueMaxBytes | int    | `10737418240`                     | Audit queue size limit (10 GiB)           |
-| config.audit.batchSize     | int    | `100`                             | Audit batch size                          |
-| config.audit.flushInterval | string | `"1s"`                            | Audit flush interval                      |
-| config.audit.retentionDays | int    | `90`                              | Audit retention in days                   |
+| Key                         | Type   | Default                           | Description                                                                                                                                |
+| --------------------------- | ------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| config.audit.enabled        | bool   | `true`                            | Enable audit logging                                                                                                                       |
+| config.audit.queueDir       | string | `"/var/lib/guardian/audit-queue"` | Audit queue directory, an emptyDir volume (required by 1.3.0; retired in 1.4.0)                                                            |
+| config.audit.queueMaxBytes  | int    | `10737418240`                     | Audit queue size limit, 10 GiB (used by 1.3.0; retired in 1.4.0)                                                                           |
+| config.audit.bufferMaxRows  | int    | `null`                            | Most audit rows held in memory (`-audit-buffer-max-rows`); `null` uses `10000`. Requires 1.4.0+ (1.3.0 exits on this flag)                 |
+| config.audit.bufferMaxBytes | int    | `null`                            | Most estimated bytes of audit rows in memory (`-audit-buffer-max-bytes`); `null` uses `134217728` (128 MiB). Requires 1.4.0+ (1.3.0 exits) |
+| config.audit.batchSize      | int    | `100`                             | Audit batch size                                                                                                                           |
+| config.audit.flushInterval  | string | `"1s"`                            | Audit flush interval                                                                                                                       |
+| config.audit.retentionDays  | int    | `90`                              | Audit retention in days                                                                                                                    |
+
+#### Valkey Client Settings
+
+Requires Agent Gateway 1.4.0 or later. Applied only when Valkey is configured (`secrets.valkey.name` or `valkey.enabled`). Unset values omit the environment variable so the gateway's own defaults apply.
+
+| Key                     | Type   | Default | Description                                                                                                        |
+| ----------------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| config.valkey.cluster   | bool   | `null`  | Connect to Valkey in cluster mode (`LLM_GATEWAY_VALKEY_CLUSTER`); `null` leaves gateway default `false`            |
+| config.valkey.keyPrefix | string | `""`    | Prefix for every Valkey key (`LLM_GATEWAY_VALKEY_KEY_PREFIX`); empty uses the gateway default `"guardian-gateway"` |
+| config.valkey.timeout   | string | `""`    | Bound on each Valkey call (`LLM_GATEWAY_VALKEY_TIMEOUT`); empty uses the gateway default `"500ms"`                 |
 
 #### Plugin Configuration
 
@@ -369,8 +431,8 @@ All config values support global fallbacks when deployed via umbrella chart.
 | config.plugins.enabled                                  | bool   | `false`                                       | Enable the plugin runtime                                                                                              |
 | config.plugins.pollInterval                             | string | `"15s"`                                       | How often to poll for plugin changes                                                                                   |
 | config.plugins.authorizerShadowEnabled                  | bool   | `false`                                       | Evaluate authorizer plugins without enforcing their decisions                                                          |
-| config.plugins.endQueueDir                              | string | `"/var/lib/guardian/plugin-end-queue"`        | Plugin end queue directory, an emptyDir volume                                                                         |
-| config.plugins.endQueueMaxBytes                         | int    | `134217728`                                   | Plugin end queue size limit (128 MiB)                                                                                  |
+| config.plugins.endQueueDir                              | string | `"/var/lib/guardian/plugin-end-queue"`        | Plugin end queue directory, an emptyDir volume (used by 1.3.0; retired in 1.4.0)                                       |
+| config.plugins.endQueueMaxBytes                         | int    | `134217728`                                   | Bounds `request.end` plugin work (128 MiB; disk queue in 1.3.0, shared Postgres queue in 1.4.0)                        |
 | config.plugins.artifactCacheDir                         | string | `"/var/lib/guardian/plugin-artifacts"`        | Plugin artifact cache directory, an emptyDir volume                                                                    |
 | config.plugins.artifactStorage.provider                 | string | `""`                                          | Storage provider (`gcs`, `s3`, `azure`, or `file`)                                                                     |
 | config.plugins.artifactStorage.bucket                   | string | `""`                                          | Bucket or container; the mount path when provider is `file`                                                            |

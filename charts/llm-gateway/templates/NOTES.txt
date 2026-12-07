@@ -34,4 +34,9 @@ To check health:
 ⚠️  WARNING: Plugin artifact storage is not configured!
 Please set: llm-gateway.config.plugins.artifactStorage.provider to "gcs", "s3", "azure", or "file"
 {{- end }}
+{{- if include "llm-gateway.valkey.enabled" . }}
+
+⚠️  WARNING: Bundled single-node Valkey is enabled (evaluations and demos only; not for production).
+For production, disable valkey.enabled and set secrets.valkey.name to an external Valkey Secret.
+{{- end }}
 {{- end }}

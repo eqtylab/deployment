@@ -1,0 +1,20 @@
+{{- if and .Values.enabled (include "llm-gateway.valkey.enabled" .) }}
+{{- $vk := .Values.valkey | default dict }}
+{{- $fullname := include "llm-gateway.valkey.fullname" . }}
+{{- $port := int ($vk.port | default 6379) }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "llm-gateway.valkey.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ $port }}
+      targetPort: valkey
+      protocol: TCP
+      name: valkey
+  selector:
+    {{- include "llm-gateway.valkey.selectorLabels" . | nindent 4 }}
+{{- end }}

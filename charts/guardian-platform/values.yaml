@@ -4366,8 +4366,7 @@ llm-gateway:
   # -- Resource Configuration
   # @default -- See values below
   # CPU and memory requests; no limits are set
-  # Starting points; set your own from measured usage
-  # Set `resources: null` to render none
+  # Starting points; set your own from measured usage. Set `resources: null` to render none
   resources:
     requests:
       # -- CPU Request
@@ -4519,7 +4518,7 @@ llm-gateway:
   # -- External Database Configuration
   # @default -- See values below
   # The registry and audit store the LLM Gateway shares with the Control Plane.
-  # Each replica holds its pool (LLM_GATEWAY_DB_MAX_OPEN_CONNS, 16 by default)
+  # Each replica holds its pool (externalDatabase.pool.maxOpenConns, 16 by default)
   # plus 2 connections, one of them a LISTEN session, so point the DSN at
   # Postgres or a session-mode pooler, never a transaction-mode one such as
   # PgBouncer's
@@ -4533,6 +4532,19 @@ llm-gateway:
       # -- Secret Key
       # @default -- `""` (auto-configured from global.secrets.database.keys.gatewayDsn, defaults to "gateway-dsn")
       key: ""
+    # -- Database Pool Limits
+    # @default -- See values below
+    # Per-pod connection pool limits; null leaves the gateway's own defaults.
+    # Requires Agent Gateway 1.4.0 or later (1.3.0 ignores these variables)
+    pool:
+      # -- Max Open Connections
+      # @default -- `null` (gateway default `16`)
+      # Passed as LLM_GATEWAY_DB_MAX_OPEN_CONNS when set; a whole number, at least 1
+      maxOpenConns: null
+      # -- Max Idle Connections
+      # @default -- `null` (gateway default `min(8, maxOpenConns)`)
+      # Passed as LLM_GATEWAY_DB_MAX_IDLE_CONNS when set; a whole number from 0 to maxOpenConns
+      maxIdleConns: null
 
   # =============================================================================
   # APPLICATION CONFIGURATION
@@ -4615,11 +4627,22 @@ llm-gateway:
       enabled: true
       # -- Audit Queue Directory
       # @default -- `/var/lib/guardian/audit-queue`
-      # Backed by an emptyDir volume
+      # Backed by an emptyDir volume (required by 1.3.0; retired in 1.4.0)
       queueDir: "/var/lib/guardian/audit-queue"
       # -- Audit Queue Max Bytes
       # @default -- `10737418240` (10 GiB)
+      # Disk queue size limit for 1.3.0 (retired in 1.4.0)
       queueMaxBytes: 10737418240
+      # -- Audit Buffer Max Rows
+      # @default -- `null` (gateway default `10000`)
+      # Requires Agent Gateway 1.4.0 or later (1.3.0 exits on this flag).
+      # Most audit rows held in memory before new rows are dropped; passed as -audit-buffer-max-rows when set
+      bufferMaxRows: null
+      # -- Audit Buffer Max Bytes
+      # @default -- `null` (gateway default `134217728`, 128 MiB)
+      # Requires Agent Gateway 1.4.0 or later (1.3.0 exits on this flag).
+      # Most estimated bytes of audit rows held in memory before new rows are dropped; passed as -audit-buffer-max-bytes when set
+      bufferMaxBytes: null
       # -- Audit Batch Size
       # @default -- `100`
       batchSize: 100
@@ -4629,6 +4652,27 @@ llm-gateway:
       # -- Audit Retention Days
       # @default -- `90`
       retentionDays: 90
+
+    # -- Valkey Client Settings
+    # @default -- See values below
+    # Requires Agent Gateway 1.4.0 or later (1.3.0 has no Valkey support).
+    # Applied only when Valkey is configured (secrets.valkey.name or valkey.enabled);
+    # unset values leave the gateway's own defaults
+    valkey:
+      # -- Cluster Mode
+      # @default -- `null` (gateway default `false`)
+      # Connect to Valkey in cluster mode; passed as LLM_GATEWAY_VALKEY_CLUSTER when set
+      cluster: null
+      # -- Key Prefix
+      # @default -- `""` (gateway default `"guardian-gateway"`)
+      # Prefix of every Valkey key so installs sharing a Valkey do not collide
+      # Passed as LLM_GATEWAY_VALKEY_KEY_PREFIX when set
+      keyPrefix: ""
+      # -- Operation Timeout
+      # @default -- `""` (gateway default `"500ms"`)
+      # Bound on each Valkey call; timed-out calls fall back to pod memory
+      # Passed as LLM_GATEWAY_VALKEY_TIMEOUT when set
+      timeout: ""
 
     # -- Project Context Configuration
     # @default -- See values below
@@ -4659,9 +4703,11 @@ llm-gateway:
       authorizerShadowEnabled: false
       # -- Plugin End Queue Directory
       # @default -- `/var/lib/guardian/plugin-end-queue`
+      # Backed by an emptyDir volume (used by 1.3.0; retired in 1.4.0)
       endQueueDir: "/var/lib/guardian/plugin-end-queue"
       # -- Plugin End Queue Max Bytes
       # @default -- `134217728` (128 MiB)
+      # Bounds request.end plugin work (disk queue in 1.3.0; Postgres queue across replicas in 1.4.0)
       endQueueMaxBytes: 134217728
       # -- Plugin Artifact Cache Directory
       # @default -- `/var/lib/guardian/plugin-artifacts`
@@ -4834,6 +4880,106 @@ llm-gateway:
           # -- Connection String Key
           # @default -- `connectionString`
           connectionString: "connectionString"
+
+    # -- Valkey Secret
+    # @default -- See values below
+    # External Valkey where 1.4.0+ replicas share replay nonces, the certification
+    # badge ledger, and the VirusTotal rate limit and upload claims (docs/valkey.md).
+    # Requires Agent Gateway 1.4.0 or later (1.3.0 ignores Valkey settings);
+    # cannot be combined with valkey.enabled
+    valkey:
+      # -- Secret Name
+      # @default -- `""`
+      name: ""
+      # -- Secret Keys
+      # @default -- See values below
+      keys:
+        # -- URL Key
+        # @default -- `url`
+        # redis://host:port, or rediss://host:port for TLS
+        url: "url"
+        # -- Password Key
+        # @default -- `password`
+        # Empty for a Valkey without authentication
+        password: "password"
+        # -- CA Certificate Key
+        # @default -- `ca.crt`
+        # PEM of the CAs that sign Valkey's certificate; needs a rediss:// URL.
+        # Empty verifies against the system roots
+        caCert: "ca.crt"
+
+  # =============================================================================
+  # BUNDLED VALKEY (EVALUATIONS AND DEMOS ONLY)
+  # =============================================================================
+
+  # -- Bundled Single-Node Valkey
+  # @default -- See values below
+  # Optional single-node in-cluster Valkey for evaluations and demos with Agent
+  # Gateway 1.4.0 or later; NOT for production. Runs without persistence and with
+  # maxmemory-policy noeviction. A Valkey restart empties the nonce store, so
+  # replay protection falls back to each pod's memory until keys refill. Cannot
+  # be combined with secrets.valkey.name
+  valkey:
+    # -- Enable Bundled Valkey
+    # @default -- `false`
+    enabled: false
+    # -- Bundled Valkey Image
+    # @default -- See values below
+    image:
+      # -- Image Repository
+      # @default -- `valkey/valkey`
+      repository: valkey/valkey
+      # -- Image Tag
+      # @default -- `9.1.4`
+      tag: "9.1.4"
+      # -- Image Pull Policy
+      # @default -- `IfNotPresent`
+      pullPolicy: IfNotPresent
+    # -- Service Port
+    # @default -- `6379`
+    port: 6379
+    # -- Password
+    # @default -- `""` (generated and stored in `<fullname>-valkey` Secret)
+    # When empty, Helm preserves an existing Secret's password via lookup.
+    # When deterministic (explicitly set or found via lookup), both Deployments
+    # carry a scrypt-derived checksum/valkey-password annotation (scoped to the
+    # Valkey fullname and release namespace) so password updates roll them
+    # together. An explicit valkey.password must be long and random (the
+    # chart-generated one already is). On a fresh install with valkey.password
+    # empty, the first helm upgrade adds the checksum and restarts the gateway
+    # and Valkey once, emptying the nonce store. Under `helm template`, `helm
+    # diff`, or GitOps tools where lookup returns empty, set a password
+    # explicitly or it rotates on every render
+    password: ""
+    # -- Max Memory
+    # @default -- `""` (defaults to 75% of `llm-gateway.valkey.resources.limits.memory`, `192mb` with the default `256Mi` limit)
+    # Passed to valkey-server as --maxmemory; must stay below
+    # llm-gateway.valkey.resources.limits.memory (compared in bytes) so
+    # noeviction applies before an OOMKill
+    maxmemory: ""
+    # -- Resource Configuration
+    # @default -- See values below
+    resources:
+      requests:
+        # -- CPU Request
+        # @default -- `50m`
+        cpu: 50m
+        # -- Memory Request
+        # @default -- `128Mi`
+        memory: 128Mi
+      limits:
+        # -- Memory Limit
+        # @default -- `256Mi`
+        memory: 256Mi
+    # -- Node Selector
+    # @default -- `null` (inherits llm-gateway.nodeSelector; set `{}` for none)
+    nodeSelector: null
+    # -- Tolerations
+    # @default -- `null` (inherits llm-gateway.tolerations; set `[]` for none)
+    tolerations: null
+    # -- Affinity
+    # @default -- `null` (inherits llm-gateway.affinity.nodeAffinity only; set `{}` for none)
+    affinity: null
 
   # =============================================================================
   # EXTRA CONFIGURATION

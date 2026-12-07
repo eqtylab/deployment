@@ -1,0 +1,166 @@
+{{- if and .Values.enabled (include "llm-gateway.valkey.enabled" .) }}
+{{- $vk := .Values.valkey | default dict }}
+{{- $fullname := include "llm-gateway.valkey.fullname" . }}
+{{- $port := int ($vk.port | default 6379) }}
+{{- $maxmemory := "" }}
+{{- if and (hasKey $vk "maxmemory") (not (kindIs "invalid" $vk.maxmemory)) }}
+{{- if has (kindOf $vk.maxmemory) (list "int" "int64" "float64") }}
+{{- if ne (float64 $vk.maxmemory) (float64 (int64 $vk.maxmemory)) }}
+{{- fail (printf "valkey.maxmemory (%v) must be a whole number of bytes or include a unit" $vk.maxmemory) }}
+{{- end }}
+{{- $maxmemory = printf "%d" (int64 $vk.maxmemory) }}
+{{- else }}
+{{- $maxmemory = trim (toString $vk.maxmemory) }}
+{{- end }}
+{{- end }}
+{{- $maxmemoryBytes := "" }}
+{{- $memLimit := ((($vk.resources | default dict).limits) | default dict).memory }}
+{{- if $memLimit }}
+{{- $limitBytes := include "llm-gateway.valkey.memoryToBytes" $memLimit | int64 }}
+{{- if $maxmemory }}
+{{- $maxBytes := include "llm-gateway.valkey.memoryToBytes" $maxmemory | int64 }}
+{{- if ge $maxBytes $limitBytes }}
+{{- fail (printf "valkey.maxmemory (%s, %d bytes) must be below valkey.resources.limits.memory (%s, %d bytes) so noeviction applies before an OOMKill" $maxmemory $maxBytes (toString $memLimit) $limitBytes) }}
+{{- end }}
+{{- $maxmemoryBytes = printf "%d" $maxBytes }}
+{{- else }}
+{{- $defaultBytes := div (mul $limitBytes 3) 4 }}
+{{- if le $defaultBytes (int64 0) }}
+{{- fail (printf "valkey.resources.limits.memory (%s) is too small to derive a default valkey.maxmemory" (toString $memLimit)) }}
+{{- end }}
+{{- $maxmemoryBytes = printf "%d" $defaultBytes }}
+{{- end }}
+{{- else if $maxmemory }}
+{{- $maxmemoryBytes = include "llm-gateway.valkey.memoryToBytes" $maxmemory }}
+{{- end }}
+{{- $passwordChecksum := include "llm-gateway.valkey.passwordChecksum" . }}
+{{- $nodeSelector := ternary .Values.nodeSelector $vk.nodeSelector (or (not (hasKey $vk "nodeSelector")) (kindIs "invalid" $vk.nodeSelector)) }}
+{{- $tolerations := ternary .Values.tolerations $vk.tolerations (or (not (hasKey $vk "tolerations")) (kindIs "invalid" $vk.tolerations)) }}
+{{- $affinity := dict }}
+{{- if or (not (hasKey $vk "affinity")) (kindIs "invalid" $vk.affinity) }}
+{{- if and .Values.affinity .Values.affinity.nodeAffinity }}
+{{- $affinity = dict "nodeAffinity" .Values.affinity.nodeAffinity }}
+{{- end }}
+{{- else }}
+{{- $affinity = $vk.affinity }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "llm-gateway.valkey.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "llm-gateway.valkey.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- if $passwordChecksum }}
+      annotations:
+        checksum/valkey-password: {{ $passwordChecksum }}
+      {{- end }}
+      labels:
+        {{- include "llm-gateway.valkey.selectorLabels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- if and .Values.global (((.Values.global).secrets).imageRegistry).secretName }}
+      imagePullSecrets:
+        - name: {{ ((.Values.global).secrets).imageRegistry.secretName }}
+      {{- else if (.Values.global).imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml .Values.global.imagePullSecrets | nindent 8 }}
+      {{- else if .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml .Values.imagePullSecrets | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with $nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: valkey
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          image: {{ printf "%s:%s" $vk.image.repository $vk.image.tag | quote }}
+          imagePullPolicy: {{ $vk.image.pullPolicy | default "IfNotPresent" }}
+          command:
+            - sh
+            - -c
+            - |
+              umask 077
+              escaped=$(printf '%s' "$VALKEY_PASSWORD" | sed 's/\\/\\\\/g; s/"/\\"/g')
+              printf 'requirepass "%s"\n' "$escaped" > /tmp/valkey.conf
+              exec valkey-server /tmp/valkey.conf "$@"
+            - --
+          args:
+            - "--port"
+            - {{ $port | toString | quote }}
+            - "--save"
+            - ""
+            - "--appendonly"
+            - "no"
+            {{- if $maxmemoryBytes }}
+            - "--maxmemory"
+            - {{ $maxmemoryBytes | quote }}
+            {{- end }}
+            - "--maxmemory-policy"
+            - "noeviction"
+          env:
+            - name: VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $fullname | quote }}
+                  key: "password"
+          ports:
+            - name: valkey
+              containerPort: {{ $port }}
+              protocol: TCP
+          livenessProbe:
+            tcpSocket:
+              port: valkey
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            tcpSocket:
+              port: valkey
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          {{- with $vk.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+{{- end }}

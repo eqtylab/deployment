@@ -751,18 +751,28 @@ Credential and lineage service settings. See [integrity-service/README.md](../in
 
 Agent Gateway signing proxy settings. See [llm-gateway/README.md](../llm-gateway/README.md) for complete documentation.
 
-| Key                                      | Type   | Default        | Description                                                                                                        |
-| ---------------------------------------- | ------ | -------------- | ------------------------------------------------------------------------------------------------------------------ |
-| llm-gateway.enabled                      | bool   | `false`        | Enable the LLM Gateway                                                                                             |
-| llm-gateway.replicaCount                 | int    | `1`            | Number of replicas                                                                                                 |
-| llm-gateway.ingress.enabled              | bool   | `false`        | Enable ingress                                                                                                     |
-| llm-gateway.shutdown.budgetSeconds       | int    | `60`           | Seconds a stopping gateway lets requests and streams finish; the grace period derives from it                      |
-| llm-gateway.config.metricsListenAddr     | string | `":10001"`     | Metrics listen address, exposed as the container port `metrics`; set it here, not with `-metrics-listen` in `args` |
-| llm-gateway.config.deploymentEnvironment | string | `"production"` | Reported on audit events and used by gateway runtime policy                                                        |
-| llm-gateway.config.registration.enabled  | bool   | `false`        | Enable agent registration; reads global.secrets.controlPlane and global.secrets.llmGateway                         |
-| llm-gateway.config.authServiceBaseURL    | string | `""`           | Auth Service URL for API-key enrollment; empty disables it                                                         |
-| llm-gateway.config.plugins.enabled       | bool   | `false`        | Enable the plugin runtime                                                                                          |
-| llm-gateway.config.projectContext.mode   | string | `"disabled"`   | `disabled`, `observe`, or `enforce`; requires the plugin runtime unless `disabled`                                 |
+| Key                                            | Type   | Default        | Description                                                                                                                  |
+| ---------------------------------------------- | ------ | -------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| llm-gateway.enabled                            | bool   | `false`        | Enable the LLM Gateway                                                                                                       |
+| llm-gateway.replicaCount                       | int    | `2`            | Number of replicas (keep `1` on 1.3.0; 2+ requires 1.4.0+ with Valkey)                                                       |
+| llm-gateway.ingress.enabled                    | bool   | `false`        | Enable ingress                                                                                                               |
+| llm-gateway.shutdown.budgetSeconds             | int    | `60`           | Seconds a stopping gateway lets requests and streams finish; the grace period derives from it                                |
+| llm-gateway.externalDatabase.pool.maxOpenConns | int    | `null`         | Per-pod DB pool max open connections (`null` leaves gateway default `16`; 1.4.0+)                                            |
+| llm-gateway.externalDatabase.pool.maxIdleConns | int    | `null`         | Per-pod DB pool max idle connections (`null` leaves `min(8, maxOpenConns)`; 1.4.0+)                                          |
+| llm-gateway.config.metricsListenAddr           | string | `":10001"`     | Metrics listen address, exposed as the container port `metrics`; set it here, not with `-metrics-listen` in `args`           |
+| llm-gateway.config.deploymentEnvironment       | string | `"production"` | Reported on audit events and used by gateway runtime policy                                                                  |
+| llm-gateway.config.registration.enabled        | bool   | `false`        | Enable agent registration; reads global.secrets.controlPlane and global.secrets.llmGateway                                   |
+| llm-gateway.config.authServiceBaseURL          | string | `""`           | Auth Service URL for API-key enrollment; empty disables it                                                                   |
+| llm-gateway.config.audit.bufferMaxRows         | int    | `null`         | Most audit rows held in memory (`null` leaves gateway default `10000`; 1.4.0+ only)                                          |
+| llm-gateway.config.audit.bufferMaxBytes        | int    | `null`         | Most estimated bytes of audit rows in memory (`null` leaves `134217728`, 128 MiB; 1.4.0+ only)                               |
+| llm-gateway.config.valkey.cluster              | bool   | `null`         | Connect to Valkey in cluster mode (`null` leaves gateway default `false`; 1.4.0+)                                            |
+| llm-gateway.config.valkey.keyPrefix            | string | `""`           | Valkey key prefix (`""` leaves gateway default `"guardian-gateway"`; 1.4.0+)                                                 |
+| llm-gateway.config.valkey.timeout              | string | `""`           | Valkey operation timeout (`""` leaves gateway default `"500ms"`; 1.4.0+)                                                     |
+| llm-gateway.config.plugins.enabled             | bool   | `false`        | Enable the plugin runtime                                                                                                    |
+| llm-gateway.config.projectContext.mode         | string | `"disabled"`   | `disabled`, `observe`, or `enforce`; requires the plugin runtime unless `disabled`                                           |
+| llm-gateway.secrets.valkey.name                | string | `""`           | Secret holding external Valkey URL, password, and CA certificate (1.4.0+)                                                    |
+| llm-gateway.valkey.enabled                     | bool   | `false`        | Enable bundled single-node Valkey (evaluations and demos only, 1.4.0+; not for production)                                   |
+| llm-gateway.valkey.maxmemory                   | string | `""`           | Bundled Valkey `--maxmemory` cap (`""` defaults to 75% of `llm-gateway.valkey.resources.limits.memory`, `192mb` for `256Mi`) |
 
 ### HAProxy Ingress Configuration
 

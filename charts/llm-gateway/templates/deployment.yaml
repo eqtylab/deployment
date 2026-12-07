@@ -38,9 +38,54 @@
 {{- end }}
 {{- $dsnSecretName := required "externalDatabase.dsnSecretKeyRef.name (or global.secrets.database.secretName) is required" (.Values.externalDatabase.dsnSecretKeyRef.name | default (((.Values.global).secrets).database).secretName) }}
 {{- $dsnSecretKey := .Values.externalDatabase.dsnSecretKeyRef.key | default ((((.Values.global).secrets).database).keys).gatewayDsn | default "gateway-dsn" }}
+{{- $dbPool := (.Values.externalDatabase).pool | default dict }}
+{{- $dbMaxOpenSet := not (kindIs "invalid" $dbPool.maxOpenConns) }}
+{{- if $dbMaxOpenSet }}
+{{- if or (not (has (kindOf $dbPool.maxOpenConns) (list "int" "int64" "float64"))) (ne (float64 $dbPool.maxOpenConns) (float64 (int $dbPool.maxOpenConns))) (lt (int $dbPool.maxOpenConns) 1) }}
+{{- fail (printf "externalDatabase.pool.maxOpenConns must be a whole number, at least 1 (got %v)" $dbPool.maxOpenConns) }}
+{{- end }}
+{{- end }}
+{{- $dbMaxIdleSet := not (kindIs "invalid" $dbPool.maxIdleConns) }}
+{{- if $dbMaxIdleSet }}
+{{- if or (not (has (kindOf $dbPool.maxIdleConns) (list "int" "int64" "float64"))) (ne (float64 $dbPool.maxIdleConns) (float64 (int $dbPool.maxIdleConns))) (lt (int $dbPool.maxIdleConns) 0) }}
+{{- fail (printf "externalDatabase.pool.maxIdleConns must be a whole number, at least 0 (got %v)" $dbPool.maxIdleConns) }}
+{{- end }}
+{{- $effectiveMaxOpen := ternary (int $dbPool.maxOpenConns) 16 $dbMaxOpenSet }}
+{{- if gt (int $dbPool.maxIdleConns) $effectiveMaxOpen }}
+{{- fail (printf "externalDatabase.pool.maxIdleConns (%d) must not exceed externalDatabase.pool.maxOpenConns (%d)" (int $dbPool.maxIdleConns) $effectiveMaxOpen) }}
+{{- end }}
+{{- end }}
+{{- $audit := .Values.config.audit }}
+{{- $auditMaxRowsSet := not (kindIs "invalid" $audit.bufferMaxRows) }}
+{{- if $auditMaxRowsSet }}
+{{- if or (not (has (kindOf $audit.bufferMaxRows) (list "int" "int64" "float64"))) (ne (float64 $audit.bufferMaxRows) (float64 (int $audit.bufferMaxRows))) (lt (int $audit.bufferMaxRows) 1) }}
+{{- fail (printf "config.audit.bufferMaxRows must be a whole number, at least 1 (got %v)" $audit.bufferMaxRows) }}
+{{- end }}
+{{- end }}
+{{- $auditMaxBytesSet := not (kindIs "invalid" $audit.bufferMaxBytes) }}
+{{- if $auditMaxBytesSet }}
+{{- if or (not (has (kindOf $audit.bufferMaxBytes) (list "int" "int64" "float64"))) (ne (float64 $audit.bufferMaxBytes) (float64 (int64 $audit.bufferMaxBytes))) (lt (int64 $audit.bufferMaxBytes) 1) }}
+{{- fail (printf "config.audit.bufferMaxBytes must be a whole number, at least 1 (got %v)" $audit.bufferMaxBytes) }}
+{{- end }}
+{{- end }}
 {{- $valkey := .Values.secrets.valkey | default dict }}
 {{- $valkeyKeys := $valkey.keys | default dict }}
 {{- $valkeyMountPath := "/run/secrets/guardian-valkey" }}
+{{- $bundledValkey := .Values.valkey | default dict }}
+{{- $bundledValkeyEnabled := eq (include "llm-gateway.valkey.enabled" .) "true" }}
+{{- $valkeyPasswordChecksum := "" }}
+{{- if $bundledValkeyEnabled }}
+{{- $valkeyPasswordChecksum = include "llm-gateway.valkey.passwordChecksum" . }}
+{{- end }}
+{{- if and $valkey.name $bundledValkeyEnabled }}
+{{- fail "secrets.valkey.name and valkey.enabled cannot both be set; use secrets.valkey.name for an external Valkey or valkey.enabled=true for the bundled evaluation Valkey" }}
+{{- end }}
+{{- $valkeyConfigured := or $valkey.name $bundledValkeyEnabled }}
+{{- $valkeyConfig := (.Values.config).valkey | default dict }}
+{{- $valkeyClusterSet := kindIs "bool" $valkeyConfig.cluster }}
+{{- if and (not $valkeyClusterSet) (not (kindIs "invalid" $valkeyConfig.cluster)) }}
+{{- fail (printf "config.valkey.cluster must be a boolean or null (got %v)" $valkeyConfig.cluster) }}
+{{- end }}
 {{- $globalLLMGateway := (((.Values.global).secrets).llmGateway) | default dict }}
 {{- $llmGatewaySecretName := .Values.secrets.llmGateway.name | default $globalLLMGateway.secretName }}
 {{- $usesPlatformLLMGatewaySecret := has (.Values.secrets.llmGateway.name | default "") (list "" $globalLLMGateway.secretName) }}
@@ -117,10 +162,13 @@ spec:
   template:
     metadata:
       {{- $platformSecrets := ((.Values.global).secrets) | default dict }}
-      {{- if or .Values.podAnnotations $platformSecrets.create }}
+      {{- if or .Values.podAnnotations $platformSecrets.create $valkeyPasswordChecksum }}
       annotations:
         {{- if $platformSecrets.create }}
         checksum/platform-secrets: {{ pick $platformSecrets "controlPlane" "database" "llmGateway" | toJson | sha256sum }}
+        {{- end }}
+        {{- if $valkeyPasswordChecksum }}
+        checksum/valkey-password: {{ $valkeyPasswordChecksum }}
         {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
@@ -219,10 +267,15 @@ spec:
             # ========================================================================
             # Audit Configuration
             # ========================================================================
-            {{- $audit := .Values.config.audit }}
             - -audit-enabled={{ ternary "true" "false" $audit.enabled }}
             - -audit-queue-dir={{ $audit.queueDir }}
             - -audit-queue-max-bytes={{ int64 $audit.queueMaxBytes }}
+            {{- if $auditMaxRowsSet }}
+            - -audit-buffer-max-rows={{ int $audit.bufferMaxRows }}
+            {{- end }}
+            {{- if $auditMaxBytesSet }}
+            - -audit-buffer-max-bytes={{ int64 $audit.bufferMaxBytes }}
+            {{- end }}
             - -audit-batch-size={{ $audit.batchSize }}
             - -audit-flush-interval={{ $audit.flushInterval }}
             - -audit-retention-days={{ $audit.retentionDays }}
@@ -307,11 +360,20 @@ spec:
                 secretKeyRef:
                   name: {{ $dsnSecretName | quote }}
                   key: {{ $dsnSecretKey | quote }}
-            {{- if $valkey.name }}
+            {{- if $dbMaxOpenSet }}
+            - name: LLM_GATEWAY_DB_MAX_OPEN_CONNS
+              value: {{ int $dbPool.maxOpenConns | toString | quote }}
+            {{- end }}
+            {{- if $dbMaxIdleSet }}
+            - name: LLM_GATEWAY_DB_MAX_IDLE_CONNS
+              value: {{ int $dbPool.maxIdleConns | toString | quote }}
+            {{- end }}
+            {{- if $valkeyConfigured }}
 
             # ========================================================================
             # Valkey Configuration
             # ========================================================================
+            {{- if $valkey.name }}
             - name: LLM_GATEWAY_VALKEY_URL
               valueFrom:
                 secretKeyRef:
@@ -327,6 +389,27 @@ spec:
             {{- if $valkeyKeys.caCert }}
             - name: LLM_GATEWAY_VALKEY_CA_FILE
               value: {{ printf "%s/%s" $valkeyMountPath $valkeyKeys.caCert | quote }}
+            {{- end }}
+            {{- else }}
+            - name: LLM_GATEWAY_VALKEY_URL
+              value: {{ printf "redis://%s:%d" (include "llm-gateway.valkey.fullname" .) (int ($bundledValkey.port | default 6379)) | quote }}
+            - name: LLM_GATEWAY_VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "llm-gateway.valkey.fullname" . | quote }}
+                  key: "password"
+            {{- end }}
+            {{- if $valkeyClusterSet }}
+            - name: LLM_GATEWAY_VALKEY_CLUSTER
+              value: {{ ternary "true" "false" $valkeyConfig.cluster | quote }}
+            {{- end }}
+            {{- if $valkeyConfig.keyPrefix }}
+            - name: LLM_GATEWAY_VALKEY_KEY_PREFIX
+              value: {{ $valkeyConfig.keyPrefix | quote }}
+            {{- end }}
+            {{- if $valkeyConfig.timeout }}
+            - name: LLM_GATEWAY_VALKEY_TIMEOUT
+              value: {{ $valkeyConfig.timeout | quote }}
             {{- end }}
             {{- end }}
 
@@ -451,7 +534,7 @@ spec:
             - name: tmp
               mountPath: /tmp
             - name: audit-queue
-              mountPath: {{ .Values.config.audit.queueDir | quote }}
+              mountPath: {{ $audit.queueDir | quote }}
             {{- if and $valkey.name $valkeyKeys.caCert }}
             - name: valkey-ca
               mountPath: {{ $valkeyMountPath | quote }}
