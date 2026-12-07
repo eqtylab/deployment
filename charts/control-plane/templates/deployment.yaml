@@ -25,32 +25,7 @@
 {{- end }}
 {{- $storage := .Values.config.plugins.artifactStorage }}
 {{- $storageSecrets := .Values.secrets.pluginArtifactStorage }}
-{{- if and $storage.provider (not (has $storage.provider (list "gcs" "s3" "azure" "file"))) }}
-{{- fail "config.plugins.artifactStorage.provider must be one of gcs, s3, azure, file" }}
-{{- end }}
-{{- if eq $storage.provider "azure" }}
-{{- $modes := 0 }}
-{{- range (list $storage.azure.connectionString $storage.azure.accountKey $storageSecrets.azure.name $storage.azure.useManagedIdentity) }}
-{{- if . }}{{ $modes = add1 $modes }}{{ end }}
-{{- end }}
-{{- if ne (int $modes) 1 }}
-{{- fail "config.plugins.artifactStorage.azure requires exactly one of connectionString, accountKey, useManagedIdentity, or secrets.pluginArtifactStorage.azure.name" }}
-{{- end }}
-{{- if and (or $storage.azure.accountKey $storage.azure.useManagedIdentity) (not $storage.azure.accountName) }}
-{{- fail "config.plugins.artifactStorage.azure.accountName is required with accountKey or useManagedIdentity" }}
-{{- end }}
-{{- if and $storage.azure.connectionString $storage.azure.endpoint }}
-{{- fail "config.plugins.artifactStorage.azure.endpoint cannot be combined with connectionString" }}
-{{- end }}
-{{- end }}
-{{- if eq $storage.provider "file" }}
-{{- if not $storage.file.existingClaim }}
-{{- fail "config.plugins.artifactStorage.file.existingClaim is required when provider is file" }}
-{{- end }}
-{{- if not (hasPrefix "/" (default "" $storage.bucket)) }}
-{{- fail "config.plugins.artifactStorage.bucket must be an absolute path when provider is file" }}
-{{- end }}
-{{- end }}
+{{- include "control-plane.objectStorage.validate" (dict "storage" $storage "secrets" $storageSecrets "configPath" "config.plugins.artifactStorage" "secretsPath" "secrets.pluginArtifactStorage" "filePathField" "bucket" "requireCleanFilePath" false) }}
 {{- $dsnSecretName := required "externalDatabase.dsnSecretKeyRef.name (or global.secrets.database.secretName) is required" (.Values.externalDatabase.dsnSecretKeyRef.name | default (((.Values.global).secrets).database).secretName) }}
 {{- $dsnSecretKey := .Values.externalDatabase.dsnSecretKeyRef.key | default ((((.Values.global).secrets).database).keys).gatewayDsn | default "gateway-dsn" }}
 {{- $publisherSigner := .Values.secrets.pluginPublisherSigner }}
@@ -59,6 +34,14 @@
 {{- $gcsSecretKey := $storageSecrets.gcs.key | default "serviceAccountJson" }}
 {{- $gcsMountPath := $storage.gcs.mountPath | default "/run/secrets/guardian-plugin-artifact-gcs" }}
 {{- $gcsCredentials := and (eq $storage.provider "gcs") $storageSecrets.gcs.name }}
+{{- $audit := .Values.config.audit | default dict }}
+{{- $auditBodyStorage := $audit.bodyStorage | default dict }}
+{{- $auditBodyFile := $auditBodyStorage.file | default dict }}
+{{- $auditBodySecrets := .Values.secrets.auditBodyStorage | default dict }}
+{{- include "control-plane.objectStorage.validate" (dict "storage" $auditBodyStorage "secrets" $auditBodySecrets "configPath" "config.audit.bodyStorage" "secretsPath" "secrets.auditBodyStorage" "filePathField" "file.mountPath" "requireCleanFilePath" true) }}
+{{- if and (eq $storage.provider "file") (eq $auditBodyStorage.provider "file") (eq (clean $storage.bucket) (clean $auditBodyFile.mountPath)) }}
+{{- fail (printf "config.plugins.artifactStorage.bucket and config.audit.bodyStorage.file.mountPath cannot share the same mount path (%s)" (clean $auditBodyFile.mountPath)) }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -319,6 +302,16 @@ spec:
                   key: {{ .Values.secrets.virusTotal.key | default "api-key" | quote }}
             {{- end }}
 
+            {{- if $auditBodyStorage.provider }}
+
+            # ========================================================================
+            # Audit Body Storage Configuration
+            # ========================================================================
+            {{- with include "control-plane.objectStorage.env" (dict "storage" $auditBodyStorage "secrets" $auditBodySecrets "envPrefix" "CONTROL_PLANE_AUDIT_BODY_STORAGE" "configPath" "config.audit.bodyStorage" "secretsPath" "secrets.auditBodyStorage" "defaultGCSMountPath" "/run/secrets/guardian-audit-body-gcs" "includeConfig" true) }}
+            {{- trimPrefix "\n" . | nindent 12 }}
+            {{- end }}
+            {{- end }}
+
             # ========================================================================
             # Plugin Configuration
             # ========================================================================
@@ -329,46 +322,8 @@ spec:
                   name: {{ .Values.secrets.pluginSecretsKey.name | quote }}
                   key: {{ .Values.secrets.pluginSecretsKey.key | default "encryption-key" | quote }}
             {{- end }}
-            {{- if eq $storage.provider "s3" }}
-            {{- if $storageSecrets.s3.name }}
-            - name: CONTROL_PLANE_PLUGIN_ARTIFACT_STORAGE_S3_ACCESS_KEY_ID
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $storageSecrets.s3.name | quote }}
-                  key: {{ $storageSecrets.s3.keys.accessKeyID | default "accessKeyID" | quote }}
-            - name: CONTROL_PLANE_PLUGIN_ARTIFACT_STORAGE_S3_SECRET_ACCESS_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $storageSecrets.s3.name | quote }}
-                  key: {{ $storageSecrets.s3.keys.secretAccessKey | default "secretAccessKey" | quote }}
-            {{- else }}
-            - name: CONTROL_PLANE_PLUGIN_ARTIFACT_STORAGE_S3_ACCESS_KEY_ID
-              value: {{ required "config.plugins.artifactStorage.s3.accessKeyID is required when provider is s3 and secrets.pluginArtifactStorage.s3.name is empty" $storage.s3.accessKeyID | quote }}
-            - name: CONTROL_PLANE_PLUGIN_ARTIFACT_STORAGE_S3_SECRET_ACCESS_KEY
-              value: {{ required "config.plugins.artifactStorage.s3.secretAccessKey is required when provider is s3 and secrets.pluginArtifactStorage.s3.name is empty" $storage.s3.secretAccessKey | quote }}
-            {{- end }}
-            {{- end }}
-            {{- if eq $storage.provider "azure" }}
-            {{- if $storageSecrets.azure.name }}
-            - name: CONTROL_PLANE_PLUGIN_ARTIFACT_STORAGE_AZURE_ACCOUNT_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $storageSecrets.azure.name | quote }}
-                  key: {{ $storageSecrets.azure.keys.accountKey | default "accountKey" | quote }}
-                  optional: true
-            - name: CONTROL_PLANE_PLUGIN_ARTIFACT_STORAGE_AZURE_CONNECTION_STRING
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $storageSecrets.azure.name | quote }}
-                  key: {{ $storageSecrets.azure.keys.connectionString | default "connectionString" | quote }}
-                  optional: true
-            {{- else if $storage.azure.accountKey }}
-            - name: CONTROL_PLANE_PLUGIN_ARTIFACT_STORAGE_AZURE_ACCOUNT_KEY
-              value: {{ $storage.azure.accountKey | quote }}
-            {{- else if $storage.azure.connectionString }}
-            - name: CONTROL_PLANE_PLUGIN_ARTIFACT_STORAGE_AZURE_CONNECTION_STRING
-              value: {{ $storage.azure.connectionString | quote }}
-            {{- end }}
+            {{- with include "control-plane.objectStorage.env" (dict "storage" $storage "secrets" $storageSecrets "envPrefix" "CONTROL_PLANE_PLUGIN_ARTIFACT_STORAGE" "configPath" "config.plugins.artifactStorage" "secretsPath" "secrets.pluginArtifactStorage" "defaultGCSMountPath" "/run/secrets/guardian-plugin-artifact-gcs" "includeConfig" false) }}
+            {{- trimPrefix "\n" . | nindent 12 }}
             {{- end }}
             {{- with .Values.extraEnvVars }}
             {{- toYaml . | nindent 12 }}
@@ -401,14 +356,11 @@ spec:
               mountPath: {{ $publisherSignerPath | quote }}
               readOnly: true
             {{- end }}
-            {{- if $gcsCredentials }}
-            - name: plugin-artifact-gcs-credentials
-              mountPath: {{ $gcsMountPath | quote }}
-              readOnly: true
+            {{- with include "control-plane.objectStorage.volumeMounts" (dict "storage" $storage "secrets" $storageSecrets "gcsVolumeName" "plugin-artifact-gcs-credentials" "defaultGCSMountPath" "/run/secrets/guardian-plugin-artifact-gcs" "fileVolumeName" "plugin-artifact-storage" "fileMountPath" $storage.bucket "fileReadOnly" false) }}
+            {{- trimPrefix "\n" . | nindent 12 }}
             {{- end }}
-            {{- if eq $storage.provider "file" }}
-            - name: plugin-artifact-storage
-              mountPath: {{ $storage.bucket | quote }}
+            {{- with include "control-plane.objectStorage.volumeMounts" (dict "storage" $auditBodyStorage "secrets" $auditBodySecrets "gcsVolumeName" "audit-body-gcs-credentials" "defaultGCSMountPath" "/run/secrets/guardian-audit-body-gcs" "fileVolumeName" "audit-body-storage" "fileMountPath" $auditBodyFile.mountPath "fileReadOnly" true) }}
+            {{- trimPrefix "\n" . | nindent 12 }}
             {{- end }}
       volumes:
         - name: tmp
@@ -421,17 +373,10 @@ spec:
               - key: {{ $publisherSignerKey | quote }}
                 path: {{ $publisherSignerKey | quote }}
         {{- end }}
-        {{- if $gcsCredentials }}
-        - name: plugin-artifact-gcs-credentials
-          secret:
-            secretName: {{ $storageSecrets.gcs.name | quote }}
-            items:
-              - key: {{ $gcsSecretKey | quote }}
-                path: {{ $gcsSecretKey | quote }}
+        {{- with include "control-plane.objectStorage.volumes" (dict "storage" $storage "secrets" $storageSecrets "gcsVolumeName" "plugin-artifact-gcs-credentials" "fileVolumeName" "plugin-artifact-storage") }}
+        {{- trimPrefix "\n" . | nindent 8 }}
         {{- end }}
-        {{- if eq $storage.provider "file" }}
-        - name: plugin-artifact-storage
-          persistentVolumeClaim:
-            claimName: {{ $storage.file.existingClaim | quote }}
+        {{- with include "control-plane.objectStorage.volumes" (dict "storage" $auditBodyStorage "secrets" $auditBodySecrets "gcsVolumeName" "audit-body-gcs-credentials" "fileVolumeName" "audit-body-storage") }}
+        {{- trimPrefix "\n" . | nindent 8 }}
         {{- end }}
 {{- end }}

@@ -277,6 +277,21 @@ Only configure the section matching config.plugins.artifactStorage.provider:
 | secrets.pluginArtifactStorage.azure.keys.accountKey       | string | Key holding the account key (defaults to `accountKey`)                               |
 | secrets.pluginArtifactStorage.azure.keys.connectionString | string | Key holding the connection string (defaults to `connectionString`)                   |
 
+#### Audit Body Storage Secrets
+
+Only configure the section matching `config.audit.bodyStorage.provider`:
+
+| Key                                                  | Type   | Description                                                                       |
+| ---------------------------------------------------- | ------ | --------------------------------------------------------------------------------- |
+| secrets.auditBodyStorage.gcs.name                    | string | Secret holding a GCS service account JSON; empty uses the pod's Workload Identity |
+| secrets.auditBodyStorage.gcs.key                     | string | Key holding the service account JSON (defaults to `serviceAccountJson`)           |
+| secrets.auditBodyStorage.s3.name                     | string | Secret holding the S3 credentials; empty uses `config.audit.bodyStorage.s3` keys  |
+| secrets.auditBodyStorage.s3.keys.accessKeyID         | string | Key holding the access key ID (defaults to `accessKeyID`)                         |
+| secrets.auditBodyStorage.s3.keys.secretAccessKey     | string | Key holding the secret access key (defaults to `secretAccessKey`)                 |
+| secrets.auditBodyStorage.azure.name                  | string | Secret holding an account key or a connection string                              |
+| secrets.auditBodyStorage.azure.keys.accountKey       | string | Key holding the account key (defaults to `accountKey`)                            |
+| secrets.auditBodyStorage.azure.keys.connectionString | string | Key holding the connection string (defaults to `connectionString`)                |
+
 ### Application Configuration
 
 All config values support global fallbacks when deployed via umbrella chart.
@@ -324,6 +339,30 @@ All config values support global fallbacks when deployed via umbrella chart.
 | Key                       | Type | Default | Description                                                           |
 | ------------------------- | ---- | ------- | --------------------------------------------------------------------- |
 | config.virusTotal.enabled | bool | `false` | Enable VirusTotal scanning; reads the API key from secrets.virusTotal |
+
+#### Audit Configuration
+
+Read-only object storage client for audit request and response bodies stored outside Postgres. The bucket comes from each audit row's `*_body_object_ref`; leaving `provider` empty reads inline bodies only.
+
+| Key                                               | Type   | Default                                  | Description                                                                                                                      |
+| ------------------------------------------------- | ------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| config.audit.bodyStorage.provider                 | string | `""`                                     | Storage provider (`gcs`, `s3`, `azure`, or `file`)                                                                               |
+| config.audit.bodyStorage.gcs.endpoint             | string | `""`                                     | GCS endpoint override                                                                                                            |
+| config.audit.bodyStorage.gcs.mountPath            | string | `"/run/secrets/guardian-audit-body-gcs"` | Where the GCS service account JSON is mounted                                                                                    |
+| config.audit.bodyStorage.s3.endpoint              | string | `""`                                     | S3 endpoint override                                                                                                             |
+| config.audit.bodyStorage.s3.region                | string | `""`                                     | S3 region (**must be set** when provider is `s3`)                                                                                |
+| config.audit.bodyStorage.s3.forcePathStyle        | bool   | `false`                                  | Use path-style S3 addressing                                                                                                     |
+| config.audit.bodyStorage.s3.accessKeyID           | string | `""`                                     | S3 access key ID (**must be set** when provider is `s3` and `secrets.auditBodyStorage.s3.name` is empty)                         |
+| config.audit.bodyStorage.s3.secretAccessKey       | string | `""`                                     | S3 secret access key (**must be set** when provider is `s3` and `secrets.auditBodyStorage.s3.name` is empty)                     |
+| config.audit.bodyStorage.azure.accountName        | string | `""`                                     | Storage account name (**must be set** with an account key or managed identity)                                                   |
+| config.audit.bodyStorage.azure.endpoint           | string | `""`                                     | Blob service endpoint override; not with `connectionString`                                                                      |
+| config.audit.bodyStorage.azure.useManagedIdentity | bool   | `false`                                  | Authenticate with the pod's managed identity                                                                                     |
+| config.audit.bodyStorage.azure.accountKey         | string | `""`                                     | Account key                                                                                                                      |
+| config.audit.bodyStorage.azure.connectionString   | string | `""`                                     | Connection string                                                                                                                |
+| config.audit.bodyStorage.file.existingClaim       | string | `""`                                     | ReadWriteMany PVC shared with the LLM Gateway, mounted read-only at `mountPath` (**must be set** when provider is `file`)        |
+| config.audit.bodyStorage.file.mountPath           | string | `""`                                     | Clean absolute mount path matching the LLM Gateway's `config.audit.bodyStorage.bucket` (**must be set** when provider is `file`) |
+
+Azure takes exactly one of `accountKey`, `connectionString`, `useManagedIdentity`, or `secrets.auditBodyStorage.azure.name`.
 
 #### Plugin Configuration
 

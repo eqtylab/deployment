@@ -97,7 +97,7 @@ serviceAccount:
   automount: true
   # -- Service Account Annotations
   # @default -- `{}`
-  # Bind a cloud IAM identity here for plugin artifact storage access
+  # Bind a cloud IAM identity here for plugin artifact and audit body storage access
   annotations: {}
   # -- Service Account Name
   # @default -- `""` (generated if create is true)
@@ -452,8 +452,77 @@ config:
     # @default -- `90`
     # Retention in days for audit exchanges, agent state history, plugin hook
     # events, and unreferenced blobs and blob provenance; applies even when
-    # config.audit.enabled is false
+    # config.audit.enabled is false. When config.audit.bodyStorage.provider is
+    # set, the bucket's lifecycle rule (retention_days in
+    # infrastructure/gcp/<env>/terraform/audit-storage) must match this value.
     retentionDays: 90
+    # -- Audit Body Storage
+    # @default -- See values below
+    # Optional object storage for audit request and response bodies; empty
+    # provider keeps bodies inline in Postgres
+    bodyStorage:
+      # -- Storage Provider
+      # @default -- `""`
+      # Options: gcs, s3, azure, file
+      provider: ""
+      # -- Storage Bucket
+      # @default -- `""` (**REQUIRED** when provider is set)
+      # Bucket or container name; clean absolute mount path when provider is file
+      bucket: ""
+      # -- GCS Settings
+      # @default -- See values below
+      # Uses the pod's Workload Identity unless secrets.auditBodyStorage.gcs.name is set
+      gcs:
+        # -- GCS Endpoint Override
+        # @default -- `""`
+        endpoint: ""
+        # -- GCS Credentials Mount Path
+        # @default -- `/run/secrets/guardian-audit-body-gcs`
+        mountPath: "/run/secrets/guardian-audit-body-gcs"
+      # -- S3 Settings
+      # @default -- See values below
+      s3:
+        # -- S3 Endpoint Override
+        # @default -- `""`
+        endpoint: ""
+        # -- S3 Region
+        # @default -- `""` (**REQUIRED** when provider is s3)
+        region: ""
+        # -- Force Path Style Addressing
+        # @default -- `false`
+        forcePathStyle: false
+        # -- S3 Access Key ID
+        # @default -- `""` (**REQUIRED** when provider is s3 and secrets.auditBodyStorage.s3.name is empty)
+        accessKeyID: ""
+        # -- S3 Secret Access Key
+        # @default -- `""` (**REQUIRED** when provider is s3 and secrets.auditBodyStorage.s3.name is empty)
+        secretAccessKey: ""
+      # -- Azure Settings
+      # @default -- See values below
+      # Set exactly one of accountKey, connectionString, useManagedIdentity, or secrets.auditBodyStorage.azure.name
+      azure:
+        # -- Azure Storage Account Name
+        # @default -- `""` (**REQUIRED** with an account key or managed identity)
+        accountName: ""
+        # -- Azure Endpoint Override
+        # @default -- `""`
+        endpoint: ""
+        # -- Use Managed Identity
+        # @default -- `false`
+        useManagedIdentity: false
+        # -- Azure Account Key
+        # @default -- `""`
+        accountKey: ""
+        # -- Azure Connection String
+        # @default -- `""`
+        connectionString: ""
+      # -- File Settings
+      # @default -- See values below
+      file:
+        # -- Existing PersistentVolumeClaim
+        # @default -- `""` (**REQUIRED** when provider is file)
+        # ReadWriteMany claim shared with the Control Plane, mounted read-write at bucket
+        existingClaim: ""
 
   # -- Valkey Client Settings
   # @default -- See values below
@@ -651,6 +720,51 @@ secrets:
     s3:
       # -- Secret Name
       # @default -- `""` (uses config.plugins.artifactStorage.s3 keys)
+      name: ""
+      # -- Secret Keys
+      # @default -- See values below
+      keys:
+        # -- Access Key ID Key
+        # @default -- `accessKeyID`
+        accessKeyID: "accessKeyID"
+        # -- Secret Access Key Key
+        # @default -- `secretAccessKey`
+        secretAccessKey: "secretAccessKey"
+    # -- Azure Credentials Secret
+    # @default -- See values below
+    azure:
+      # -- Secret Name
+      # @default -- `""`
+      # Holds an account key or a connection string
+      name: ""
+      # -- Secret Keys
+      # @default -- See values below
+      keys:
+        # -- Account Key Key
+        # @default -- `accountKey`
+        accountKey: "accountKey"
+        # -- Connection String Key
+        # @default -- `connectionString`
+        connectionString: "connectionString"
+
+  # -- Audit Body Storage Secrets
+  # @default -- See values below
+  # Only configure the section matching config.audit.bodyStorage.provider
+  auditBodyStorage:
+    # -- GCS Credentials Secret
+    # @default -- See values below
+    gcs:
+      # -- Secret Name
+      # @default -- `""` (uses the pod's Workload Identity)
+      name: ""
+      # -- Secret Key
+      # @default -- `""` (defaults to "serviceAccountJson")
+      key: ""
+    # -- S3 Credentials Secret
+    # @default -- See values below
+    s3:
+      # -- Secret Name
+      # @default -- `""` (uses config.audit.bodyStorage.s3 keys)
       name: ""
       # -- Secret Keys
       # @default -- See values below

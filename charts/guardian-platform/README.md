@@ -666,6 +666,7 @@ Agent Gateway management API settings. See [control-plane/README.md](../control-
 | control-plane.config.auth.bearer.mode                 | string | `"auth_service"` | Verify bearer tokens through the Auth Service                                               |
 | control-plane.config.adapter.enabled                  | bool   | `true`           | Resolve identity, projects, and integrity status from the platform services                 |
 | control-plane.config.plugins.artifactStorage.provider | string | `""`             | Plugin artifact storage provider (`gcs`, `s3`, `azure`, or `file`)                          |
+| control-plane.config.audit.bodyStorage.provider       | string | `""`             | Read-only audit body storage provider (`gcs`, `s3`, `azure`, or `file`); empty reads inline |
 
 ### PDFGen Configuration
 
@@ -766,6 +767,8 @@ Agent Gateway signing proxy settings. See [llm-gateway/README.md](../llm-gateway
 | llm-gateway.config.authServiceBaseURL          | string | `""`           | Auth Service URL for API-key enrollment; empty disables it                                                                   |
 | llm-gateway.config.audit.bufferMaxRows         | int    | `null`         | Most audit rows held in memory (`null` leaves gateway default `10000`)                                                       |
 | llm-gateway.config.audit.bufferMaxBytes        | int    | `null`         | Most estimated bytes of audit rows in memory (`null` leaves gateway default `134217728`, 128 MiB)                            |
+| llm-gateway.config.audit.bodyStorage.provider  | string | `""`           | Audit body storage provider (`gcs`, `s3`, `azure`, or `file`); empty keeps bodies inline in Postgres                         |
+| llm-gateway.config.audit.bodyStorage.bucket    | string | `""`           | Audit body bucket or container (clean absolute mount path for `file`); required when `bodyStorage.provider` is set           |
 | llm-gateway.config.valkey.cluster              | bool   | `null`         | Connect to Valkey in cluster mode (`null` leaves gateway default `false`)                                                    |
 | llm-gateway.config.valkey.keyPrefix            | string | `""`           | Valkey key prefix (`""` leaves gateway default `"guardian-gateway"`)                                                         |
 | llm-gateway.config.valkey.timeout              | string | `""`           | Valkey operation timeout (`""` leaves gateway default `"500ms"`)                                                             |

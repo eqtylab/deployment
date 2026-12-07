@@ -10,31 +10,8 @@
 {{- $plugins := .Values.config.plugins }}
 {{- $storage := $plugins.artifactStorage }}
 {{- $storageSecrets := .Values.secrets.pluginArtifactStorage }}
-{{- if and $plugins.enabled $storage.provider (not (has $storage.provider (list "gcs" "s3" "azure" "file"))) }}
-{{- fail "config.plugins.artifactStorage.provider must be one of gcs, s3, azure, file" }}
-{{- end }}
-{{- if and $plugins.enabled (eq $storage.provider "azure") }}
-{{- $modes := 0 }}
-{{- range (list $storage.azure.connectionString $storage.azure.accountKey $storageSecrets.azure.name $storage.azure.useManagedIdentity) }}
-{{- if . }}{{ $modes = add1 $modes }}{{ end }}
-{{- end }}
-{{- if ne (int $modes) 1 }}
-{{- fail "config.plugins.artifactStorage.azure requires exactly one of connectionString, accountKey, useManagedIdentity, or secrets.pluginArtifactStorage.azure.name" }}
-{{- end }}
-{{- if and (or $storage.azure.accountKey $storage.azure.useManagedIdentity) (not $storage.azure.accountName) }}
-{{- fail "config.plugins.artifactStorage.azure.accountName is required with accountKey or useManagedIdentity" }}
-{{- end }}
-{{- if and $storage.azure.connectionString $storage.azure.endpoint }}
-{{- fail "config.plugins.artifactStorage.azure.endpoint cannot be combined with connectionString" }}
-{{- end }}
-{{- end }}
-{{- if and $plugins.enabled (eq $storage.provider "file") }}
-{{- if not $storage.file.existingClaim }}
-{{- fail "config.plugins.artifactStorage.file.existingClaim is required when provider is file" }}
-{{- end }}
-{{- if not (hasPrefix "/" (default "" $storage.bucket)) }}
-{{- fail "config.plugins.artifactStorage.bucket must be an absolute path when provider is file" }}
-{{- end }}
+{{- if $plugins.enabled }}
+{{- include "llm-gateway.objectStorage.validate" (dict "storage" $storage "secrets" $storageSecrets "configPath" "config.plugins.artifactStorage" "secretsPath" "secrets.pluginArtifactStorage" "requireBucket" false "requireCleanFilePath" false) }}
 {{- end }}
 {{- $dsnSecretName := required "externalDatabase.dsnSecretKeyRef.name (or global.secrets.database.secretName) is required" (.Values.externalDatabase.dsnSecretKeyRef.name | default (((.Values.global).secrets).database).secretName) }}
 {{- $dsnSecretKey := .Values.externalDatabase.dsnSecretKeyRef.key | default ((((.Values.global).secrets).database).keys).gatewayDsn | default "gateway-dsn" }}
@@ -76,6 +53,12 @@
 {{- if or (not (has (kindOf $audit.bufferMaxBytes) (list "int" "int64" "float64"))) (ne (float64 $audit.bufferMaxBytes) (float64 (int64 $audit.bufferMaxBytes))) (lt (int64 $audit.bufferMaxBytes) 1) }}
 {{- fail (printf "config.audit.bufferMaxBytes must be a whole number, at least 1 (got %v)" $audit.bufferMaxBytes) }}
 {{- end }}
+{{- end }}
+{{- $auditBodyStorage := $audit.bodyStorage | default dict }}
+{{- $auditBodySecrets := .Values.secrets.auditBodyStorage | default dict }}
+{{- include "llm-gateway.objectStorage.validate" (dict "storage" $auditBodyStorage "secrets" $auditBodySecrets "configPath" "config.audit.bodyStorage" "secretsPath" "secrets.auditBodyStorage" "requireBucket" true "requireCleanFilePath" true) }}
+{{- if and $plugins.enabled (eq $storage.provider "file") (eq $auditBodyStorage.provider "file") (eq (clean $storage.bucket) (clean $auditBodyStorage.bucket)) }}
+{{- fail (printf "config.plugins.artifactStorage.bucket and config.audit.bodyStorage.bucket cannot share the same mount path (%s)" (clean $auditBodyStorage.bucket)) }}
 {{- end }}
 {{- $valkey := .Values.secrets.valkey | default dict }}
 {{- $valkeyKeys := $valkey.keys | default dict }}
@@ -446,6 +429,16 @@ spec:
                   key: {{ ($globalLLMGateway.keys).credentialSignerSeed | default "credential-signer-seed" | quote }}
             {{- end }}
 
+            {{- if $auditBodyStorage.provider }}
+
+            # ========================================================================
+            # Audit Body Storage Configuration
+            # ========================================================================
+            {{- with include "llm-gateway.objectStorage.env" (dict "storage" $auditBodyStorage "secrets" $auditBodySecrets "envPrefix" "LLM_GATEWAY_AUDIT_BODY_STORAGE" "configPath" "config.audit.bodyStorage" "secretsPath" "secrets.auditBodyStorage" "defaultGCSMountPath" "/run/secrets/guardian-audit-body-gcs" "includeConfig" true "emitBucket" true) }}
+            {{- trimPrefix "\n" . | nindent 12 }}
+            {{- end }}
+            {{- end }}
+
             # ========================================================================
             # Plugin Configuration
             # ========================================================================
@@ -466,46 +459,8 @@ spec:
                   key: {{ $key | quote }}
             {{- end }}
             {{- end }}
-            {{- if eq $storage.provider "s3" }}
-            {{- if $storageSecrets.s3.name }}
-            - name: LLM_GATEWAY_PLUGIN_ARTIFACT_STORAGE_S3_ACCESS_KEY_ID
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $storageSecrets.s3.name | quote }}
-                  key: {{ $storageSecrets.s3.keys.accessKeyID | default "accessKeyID" | quote }}
-            - name: LLM_GATEWAY_PLUGIN_ARTIFACT_STORAGE_S3_SECRET_ACCESS_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $storageSecrets.s3.name | quote }}
-                  key: {{ $storageSecrets.s3.keys.secretAccessKey | default "secretAccessKey" | quote }}
-            {{- else }}
-            - name: LLM_GATEWAY_PLUGIN_ARTIFACT_STORAGE_S3_ACCESS_KEY_ID
-              value: {{ required "config.plugins.artifactStorage.s3.accessKeyID is required when provider is s3 and secrets.pluginArtifactStorage.s3.name is empty" $storage.s3.accessKeyID | quote }}
-            - name: LLM_GATEWAY_PLUGIN_ARTIFACT_STORAGE_S3_SECRET_ACCESS_KEY
-              value: {{ required "config.plugins.artifactStorage.s3.secretAccessKey is required when provider is s3 and secrets.pluginArtifactStorage.s3.name is empty" $storage.s3.secretAccessKey | quote }}
-            {{- end }}
-            {{- end }}
-            {{- if eq $storage.provider "azure" }}
-            {{- if $storageSecrets.azure.name }}
-            - name: LLM_GATEWAY_PLUGIN_ARTIFACT_STORAGE_AZURE_ACCOUNT_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $storageSecrets.azure.name | quote }}
-                  key: {{ $storageSecrets.azure.keys.accountKey | default "accountKey" | quote }}
-                  optional: true
-            - name: LLM_GATEWAY_PLUGIN_ARTIFACT_STORAGE_AZURE_CONNECTION_STRING
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $storageSecrets.azure.name | quote }}
-                  key: {{ $storageSecrets.azure.keys.connectionString | default "connectionString" | quote }}
-                  optional: true
-            {{- else if $storage.azure.accountKey }}
-            - name: LLM_GATEWAY_PLUGIN_ARTIFACT_STORAGE_AZURE_ACCOUNT_KEY
-              value: {{ $storage.azure.accountKey | quote }}
-            {{- else if $storage.azure.connectionString }}
-            - name: LLM_GATEWAY_PLUGIN_ARTIFACT_STORAGE_AZURE_CONNECTION_STRING
-              value: {{ $storage.azure.connectionString | quote }}
-            {{- end }}
+            {{- with include "llm-gateway.objectStorage.env" (dict "storage" $storage "secrets" $storageSecrets "envPrefix" "LLM_GATEWAY_PLUGIN_ARTIFACT_STORAGE" "configPath" "config.plugins.artifactStorage" "secretsPath" "secrets.pluginArtifactStorage" "defaultGCSMountPath" "/run/secrets/guardian-plugin-artifact-gcs" "includeConfig" false "emitBucket" false) }}
+            {{- trimPrefix "\n" . | nindent 12 }}
             {{- end }}
             {{- end }}
             {{- with .Values.extraEnvVars }}
@@ -553,18 +508,14 @@ spec:
               mountPath: {{ $valkeyMountPath | quote }}
               readOnly: true
             {{- end }}
+            {{- with include "llm-gateway.objectStorage.volumeMounts" (dict "storage" $auditBodyStorage "secrets" $auditBodySecrets "gcsVolumeName" "audit-body-gcs-credentials" "defaultGCSMountPath" "/run/secrets/guardian-audit-body-gcs" "fileVolumeName" "audit-body-storage" "fileMountPath" $auditBodyStorage.bucket "fileReadOnly" false) }}
+            {{- trimPrefix "\n" . | nindent 12 }}
+            {{- end }}
             {{- if $plugins.enabled }}
             - name: plugin-artifact-cache
               mountPath: {{ $plugins.artifactCacheDir | quote }}
-            {{- if $gcsCredentials }}
-            - name: plugin-artifact-gcs-credentials
-              mountPath: {{ $gcsMountPath | quote }}
-              readOnly: true
-            {{- end }}
-            {{- if eq $storage.provider "file" }}
-            - name: plugin-artifact-storage
-              mountPath: {{ $storage.bucket | quote }}
-              readOnly: true
+            {{- with include "llm-gateway.objectStorage.volumeMounts" (dict "storage" $storage "secrets" $storageSecrets "gcsVolumeName" "plugin-artifact-gcs-credentials" "defaultGCSMountPath" "/run/secrets/guardian-plugin-artifact-gcs" "fileVolumeName" "plugin-artifact-storage" "fileMountPath" $storage.bucket "fileReadOnly" true) }}
+            {{- trimPrefix "\n" . | nindent 12 }}
             {{- end }}
             {{- end }}
       volumes:
@@ -578,21 +529,14 @@ spec:
               - key: {{ $valkeyKeys.caCert | quote }}
                 path: {{ $valkeyKeys.caCert | quote }}
         {{- end }}
+        {{- with include "llm-gateway.objectStorage.volumes" (dict "storage" $auditBodyStorage "secrets" $auditBodySecrets "gcsVolumeName" "audit-body-gcs-credentials" "fileVolumeName" "audit-body-storage") }}
+        {{- trimPrefix "\n" . | nindent 8 }}
+        {{- end }}
         {{- if $plugins.enabled }}
         - name: plugin-artifact-cache
           emptyDir: {}
-        {{- if $gcsCredentials }}
-        - name: plugin-artifact-gcs-credentials
-          secret:
-            secretName: {{ $storageSecrets.gcs.name | quote }}
-            items:
-              - key: {{ $gcsSecretKey | quote }}
-                path: {{ $gcsSecretKey | quote }}
-        {{- end }}
-        {{- if eq $storage.provider "file" }}
-        - name: plugin-artifact-storage
-          persistentVolumeClaim:
-            claimName: {{ $storage.file.existingClaim | quote }}
+        {{- with include "llm-gateway.objectStorage.volumes" (dict "storage" $storage "secrets" $storageSecrets "gcsVolumeName" "plugin-artifact-gcs-credentials" "fileVolumeName" "plugin-artifact-storage") }}
+        {{- trimPrefix "\n" . | nindent 8 }}
         {{- end }}
         {{- end }}
 {{- end }}
