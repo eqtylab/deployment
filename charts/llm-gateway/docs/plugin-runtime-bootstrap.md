@@ -30,7 +30,6 @@ config:
     enabled: true
     pollInterval: 15s
     authorizerShadowEnabled: true
-    endQueueDir: /var/lib/guardian/plugin-end-queue
     endQueueMaxBytes: 134217728
     artifactCacheDir: /var/lib/guardian/plugin-artifacts
     artifactStorage:
@@ -186,5 +185,5 @@ configuration signed by the replacement key.
 - When `authorizerShadowEnabled=true`, shadow mismatches appear as
   `gateway.proxy.policy.shadow_mismatch` log events and `gateway.policy.shadow_compare`
   span events.
-- The async end-hook queue path should stay below `endQueueMaxBytes`; investigate
-  DLQ growth before increasing the limit.
+- The Postgres-backed async end-hook queue should stay below `endQueueMaxBytes`;
+  investigate DLQ growth before increasing the limit.

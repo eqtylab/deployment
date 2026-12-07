@@ -70,6 +70,14 @@ control-plane:
 llm-gateway:
   enabled: true
 
+  # Run a single replica until an external Valkey is configured. For HA
+  # (2+ replicas), remove replicaCount: 1 and set secrets.valkey.name to an
+  # external Valkey Secret (or valkey.enabled: true for evaluations and demos).
+  replicaCount: 1
+  # secrets:
+  #   valkey:
+  #     name: "guardian-valkey"
+
   # Public routes stay off until hostnames and TLS are chosen. Replace the
   # host, TLS Secret, and guardian.config.llmGatewayUrl, then set enabled: true
   ingress:

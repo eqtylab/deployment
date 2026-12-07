@@ -56,6 +56,15 @@
 {{- end }}
 {{- end }}
 {{- $audit := .Values.config.audit }}
+{{- if $audit.queueDir }}
+{{- fail "config.audit.queueDir is retired in 1.4.0 (the gateway buffers audit records in memory; tune with config.audit.bufferMaxRows and config.audit.bufferMaxBytes); remove it from your values file" }}
+{{- end }}
+{{- if and (hasKey $audit "queueMaxBytes") (not (kindIs "invalid" $audit.queueMaxBytes)) (ne (toString $audit.queueMaxBytes) "") }}
+{{- fail "config.audit.queueMaxBytes is retired in 1.4.0 (the gateway buffers audit records in memory; tune with config.audit.bufferMaxRows and config.audit.bufferMaxBytes); remove it from your values file" }}
+{{- end }}
+{{- if $plugins.endQueueDir }}
+{{- fail "config.plugins.endQueueDir is retired in 1.4.0 (request.end plugin work queues in Postgres, bounded by config.plugins.endQueueMaxBytes); remove it from your values file" }}
+{{- end }}
 {{- $auditMaxRowsSet := not (kindIs "invalid" $audit.bufferMaxRows) }}
 {{- if $auditMaxRowsSet }}
 {{- if or (not (has (kindOf $audit.bufferMaxRows) (list "int" "int64" "float64"))) (ne (float64 $audit.bufferMaxRows) (float64 (int $audit.bufferMaxRows))) (lt (int $audit.bufferMaxRows) 1) }}
@@ -79,6 +88,15 @@
 {{- end }}
 {{- if and $valkey.name $bundledValkeyEnabled }}
 {{- fail "secrets.valkey.name and valkey.enabled cannot both be set; use secrets.valkey.name for an external Valkey or valkey.enabled=true for the bundled evaluation Valkey" }}
+{{- end }}
+{{- if and .Values.autoscaling.enabled (gt (int .Values.autoscaling.minReplicas) (int .Values.autoscaling.maxReplicas)) }}
+{{- fail (printf "autoscaling.minReplicas (%d) must not exceed autoscaling.maxReplicas (%d)" (int .Values.autoscaling.minReplicas) (int .Values.autoscaling.maxReplicas)) }}
+{{- end }}
+{{- $effectiveReplicas := ternary .Values.autoscaling.maxReplicas .Values.replicaCount .Values.autoscaling.enabled }}
+{{- if and (gt (int $effectiveReplicas) 1) (not $valkey.name) (not $bundledValkeyEnabled) }}
+{{- $replicaLabel := ternary "max replicas" "replicas" .Values.autoscaling.enabled }}
+{{- $singleReplicaHint := ternary "disable autoscaling and set replicaCount=1, or set both autoscaling.minReplicas=1 and autoscaling.maxReplicas=1" "set replicaCount=1" .Values.autoscaling.enabled }}
+{{- fail (printf "Valkey is required when running more than 1 replica (%s: %d); set secrets.valkey.name for an external Valkey, enable the bundled evaluation Valkey with valkey.enabled=true, or %s" $replicaLabel (int $effectiveReplicas) $singleReplicaHint) }}
 {{- end }}
 {{- $valkeyConfigured := or $valkey.name $bundledValkeyEnabled }}
 {{- $valkeyConfig := (.Values.config).valkey | default dict }}
@@ -268,8 +286,6 @@ spec:
             # Audit Configuration
             # ========================================================================
             - -audit-enabled={{ ternary "true" "false" $audit.enabled }}
-            - -audit-queue-dir={{ $audit.queueDir }}
-            - -audit-queue-max-bytes={{ int64 $audit.queueMaxBytes }}
             {{- if $auditMaxRowsSet }}
             - -audit-buffer-max-rows={{ int $audit.bufferMaxRows }}
             {{- end }}
@@ -286,7 +302,6 @@ spec:
             {{- if $plugins.enabled }}
             - -plugins-enabled=true
             - -plugin-poll-interval={{ $plugins.pollInterval }}
-            - -plugin-end-queue-dir={{ $plugins.endQueueDir }}
             - -plugin-end-queue-max-bytes={{ int64 $plugins.endQueueMaxBytes }}
             - -plugin-artifact-cache-dir={{ $plugins.artifactCacheDir }}
             - -plugin-authorizer-shadow-enabled={{ ternary "true" "false" $plugins.authorizerShadowEnabled }}
@@ -533,16 +548,12 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            - name: audit-queue
-              mountPath: {{ $audit.queueDir | quote }}
             {{- if and $valkey.name $valkeyKeys.caCert }}
             - name: valkey-ca
               mountPath: {{ $valkeyMountPath | quote }}
               readOnly: true
             {{- end }}
             {{- if $plugins.enabled }}
-            - name: plugin-end-queue
-              mountPath: {{ $plugins.endQueueDir | quote }}
             - name: plugin-artifact-cache
               mountPath: {{ $plugins.artifactCacheDir | quote }}
             {{- if $gcsCredentials }}
@@ -559,8 +570,6 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
-        - name: audit-queue
-          emptyDir: {}
         {{- if and $valkey.name $valkeyKeys.caCert }}
         - name: valkey-ca
           secret:
@@ -570,8 +579,6 @@ spec:
                 path: {{ $valkeyKeys.caCert | quote }}
         {{- end }}
         {{- if $plugins.enabled }}
-        - name: plugin-end-queue
-          emptyDir: {}
         - name: plugin-artifact-cache
           emptyDir: {}
         {{- if $gcsCredentials }}

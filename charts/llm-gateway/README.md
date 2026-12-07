@@ -11,7 +11,7 @@ Key capabilities:
 - **Request Verification**: Verifies RFC 9421 message signatures from registered agents
 - **Agent Registration**: Enrolls agents with registration tokens the Control Plane issues, or with Auth Service API keys
 - **Plugin Runtime**: Runs signed plugins from the Control Plane's artifact storage, with store-backed or environment secrets
-- **Audit Logging**: Records every request to the shared database (through a local queue in 1.3.0, or an in-memory buffer from 1.4.0)
+- **Audit Logging**: Records every request to the shared database through an in-memory buffer
 
 ## Configuration Model
 
@@ -46,6 +46,13 @@ Minimum configuration required in your umbrella chart values:
 ```yaml
 llm-gateway:
   enabled: true
+  # Single replica without Valkey. For HA (2+ replicas), remove replicaCount: 1
+  # and set secrets.valkey.name to an external Valkey Secret (or
+  # valkey.enabled: true for evaluations and demos only).
+  replicaCount: 1
+  # secrets:
+  #   valkey:
+  #     name: "guardian-valkey"
   image:
     tag: ""
   ingress:
@@ -158,7 +165,7 @@ When deployed via the umbrella chart, these global values are automatically used
 | Key                                           | Type   | Default | Description                                                        |
 | --------------------------------------------- | ------ | ------- | ------------------------------------------------------------------ |
 | resources.requests.cpu                        | string | `100m`  | CPU request; a starting point, set your own from measured usage    |
-| resources.requests.memory                     | string | `256Mi` | Memory request; a starting point, set your own from measured usage |
+| resources.requests.memory                     | string | `384Mi` | Memory request; a starting point, set your own from measured usage |
 | autoscaling.enabled                           | bool   | `false` | Enable horizontal pod autoscaling                                  |
 | autoscaling.minReplicas                       | int    | `1`     | Minimum number of replicas                                         |
 | autoscaling.maxReplicas                       | int    | `10`    | Maximum number of replicas                                         |
@@ -182,20 +189,18 @@ When deployed via the umbrella chart, these global values are automatically used
 | shutdown.budgetSeconds                | int    | `60`            | Seconds a stopping gateway lets in-flight requests and streams finish; passed as `LLM_GATEWAY_SHUTDOWN_TIMEOUT`, at least 1             |
 | shutdown.preStopSleepSeconds          | int    | `10`            | Seconds the pod waits before SIGTERM so endpoints are removed first; `0` removes the preStop hook                                       |
 
-> **Note:** Running more than one replica requires Agent Gateway 1.4.0 or later
-> with Valkey (`secrets.valkey.name`, or `valkey.enabled: true` for evaluations
-> and demos) so every replica shares replay nonces, the certification badge
-> ledger, and the VirusTotal rate limit and upload claims. Without Valkey, a
-> single replica keeps them in memory. On 1.3.0 images (which have no Valkey
-> support and use pod-local disk queues), keep `replicaCount` at `1` and leave
-> `autoscaling.enabled` off. From 1.4.0, what stays per-pod is safe across
-> replicas: the plugin artifact cache is per pod, keyed and checked by artifact
-> digest (`artifact_sha256`) from the registry database; configuration caches
-> refresh via Postgres `LISTEN` and polling; audit records wait in a per-pod
-> in-memory buffer that flushes to Postgres continuously and during graceful
-> shutdown; and `request.end` plugin work is queued in Postgres so any replica
-> can finish it. The render-time guard requiring Valkey above one replica takes
-> effect when the chart's `appVersion` moves to 1.4.0.
+> **Note:** Running more than one replica requires Valkey (`secrets.valkey.name`,
+> or `valkey.enabled: true` for evaluations and demos) so every replica shares
+> replay nonces, the certification badge ledger, and the VirusTotal rate limit
+> and upload claims. Without Valkey, a single replica keeps them in memory. The
+> chart refuses to render when `replicaCount` (or `autoscaling.maxReplicas` with
+> autoscaling on) is above `1` and neither `secrets.valkey.name` nor
+> `valkey.enabled` is set. What stays per-pod is safe across replicas: the plugin
+> artifact cache is per pod, keyed and checked by artifact digest
+> (`artifact_sha256`) from the registry database; configuration caches refresh
+> via Postgres `LISTEN` and polling; audit records wait in a per-pod in-memory
+> buffer that flushes to Postgres continuously and during graceful shutdown; and
+> `request.end` plugin work is queued in Postgres so any replica can finish it.
 
 The pod's `terminationGracePeriodSeconds` is derived as
 `shutdown.preStopSleepSeconds + shutdown.budgetSeconds + 30`, which is 100
@@ -232,49 +237,34 @@ themselves rather than around the old ones.
 | startupProbe.failureThreshold      | int    | `180`       | Startup failure threshold     |
 | startupProbe.periodSeconds         | int    | `5`         | Startup probe period          |
 | livenessProbe.httpGet.path         | string | `"/health"` | Liveness probe HTTP path      |
-| livenessProbe.httpGet.port         | string | `"http"`    | Liveness probe port           |
+| livenessProbe.httpGet.port         | string | `"metrics"` | Liveness probe port           |
 | livenessProbe.initialDelaySeconds  | int    | `5`         | Liveness probe initial delay  |
 | livenessProbe.periodSeconds        | int    | `10`        | Liveness probe period         |
-| readinessProbe.httpGet.path        | string | `"/health"` | Readiness probe HTTP path     |
-| readinessProbe.httpGet.port        | string | `"http"`    | Readiness probe port          |
+| readinessProbe.httpGet.path        | string | `"/ready"`  | Readiness probe HTTP path     |
+| readinessProbe.httpGet.port        | string | `"metrics"` | Readiness probe port          |
 | readinessProbe.initialDelaySeconds | int    | `3`         | Readiness probe initial delay |
 | readinessProbe.periodSeconds       | int    | `10`        | Readiness probe period        |
 
 The startup probe allows up to 15 minutes for long-running index migrations before liveness checks can restart the pod.
 
-By default, every probe checks `/health` on the API port, which every gateway
-image serves. A gateway that serves `/ready` also answers `/ready` and `/health`
-on the metrics port, `config.metricsListenAddr`. `/ready` answers `503` until
-the gateway starts serving and again from SIGTERM, so a stopping pod leaves the
+By default, readiness probes `/ready` and liveness probes `/health`, both on the
+metrics port (`config.metricsListenAddr`). `/ready` answers `503` until the
+gateway starts serving and again from SIGTERM, so a stopping pod leaves the
 Service's endpoints. The metrics port keeps answering `/health` while the
 gateway drains in-flight requests and its queues, after the API port has stopped
 taking connections.
 
-> **Important:** Probe the metrics port only with Agent Gateway 1.4.0 or later,
-> or an image built from `main` at or after `sha-8aca023`. Older images don't
-> serve `/ready`, and their pods never become ready. With such an image, switch
-> the probes in your values:
->
-> ```yaml
-> readinessProbe:
->   httpGet:
->     path: /ready
->     port: metrics
-> livenessProbe:
->   httpGet:
->     port: metrics
-> ```
->
-> These become the defaults when the chart's `appVersion` moves to 1.4.0.
+> **Note:** This chart requires Agent Gateway 1.4.0 or an image built from
+> `main` at or after `sha-46e77cd`; for an older image, use the 1.3.0 chart.
 
 ### Database Configuration
 
-| Key                                   | Type   | Default | Description                                                                                                                   |
-| ------------------------------------- | ------ | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| externalDatabase.dsnSecretKeyRef.name | string | `""`    | Secret holding the gateway DSN (auto-configured from global.secrets.database.secretName)                                      |
-| externalDatabase.dsnSecretKeyRef.key  | string | `""`    | Key holding the DSN (auto-configured from global.secrets.database.keys.gatewayDsn, defaults to `gateway-dsn`)                 |
-| externalDatabase.pool.maxOpenConns    | int    | `null`  | Per-pod database pool max open connections (`LLM_GATEWAY_DB_MAX_OPEN_CONNS`); `null` leaves the gateway default `16` (1.4.0+) |
-| externalDatabase.pool.maxIdleConns    | int    | `null`  | Per-pod database pool max idle connections (`LLM_GATEWAY_DB_MAX_IDLE_CONNS`); `null` leaves `min(8, maxOpenConns)` (1.4.0+)   |
+| Key                                   | Type   | Default | Description                                                                                                          |
+| ------------------------------------- | ------ | ------- | -------------------------------------------------------------------------------------------------------------------- |
+| externalDatabase.dsnSecretKeyRef.name | string | `""`    | Secret holding the gateway DSN (auto-configured from global.secrets.database.secretName)                             |
+| externalDatabase.dsnSecretKeyRef.key  | string | `""`    | Key holding the DSN (auto-configured from global.secrets.database.keys.gatewayDsn, defaults to `gateway-dsn`)        |
+| externalDatabase.pool.maxOpenConns    | int    | `null`  | Per-pod database pool max open connections (`LLM_GATEWAY_DB_MAX_OPEN_CONNS`); `null` leaves the gateway default `16` |
+| externalDatabase.pool.maxIdleConns    | int    | `null`  | Per-pod database pool max idle connections (`LLM_GATEWAY_DB_MAX_IDLE_CONNS`); `null` leaves `min(8, maxOpenConns)`   |
 
 The LLM Gateway and the Control Plane share one database, and the LLM Gateway runs its migrations at startup. The DSN names the host, database, and credentials, so the LLM Gateway reads no `global.postgresql` settings. URL-encode credentials that contain reserved URI characters.
 
@@ -329,7 +319,7 @@ Only configure the section matching config.plugins.artifactStorage.provider:
 
 #### Valkey Secret
 
-Valkey shares replay nonces, the certification badge ledger, and the VirusTotal rate limit and upload claims across Agent Gateway 1.4.0+ replicas (1.3.0 images ignore Valkey environment variables). Configure either `secrets.valkey.name` (an external Valkey) or `valkey.enabled: true` (the bundled evaluation Valkey); the two cannot be combined. Without Valkey, a single replica keeps them in memory. See [docs/valkey.md](../../docs/valkey.md) for the Memorystore instances and their `guardian-valkey` Secrets.
+Valkey shares replay nonces, the certification badge ledger, and the VirusTotal rate limit and upload claims across the LLM Gateway's replicas. Running more than one replica requires either `secrets.valkey.name` (an external Valkey) or `valkey.enabled: true` (the bundled evaluation Valkey); the two cannot be combined, and the chart refuses to render more than one replica without one of them. Without Valkey, a single replica keeps them in memory. See [docs/valkey.md](../../docs/valkey.md) for the Memorystore instances and their `guardian-valkey` Secrets.
 
 | Key                          | Type   | Description                                                                                                                    |
 | ---------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -342,11 +332,11 @@ The CA certificate is mounted under `/run/secrets/guardian-valkey` and needs a `
 
 #### Bundled Valkey (Evaluations and Demos Only)
 
-> **Warning:** The bundled single-node Valkey is for evaluations and demos with
-> Agent Gateway 1.4.0 or later; do not use it in production. It runs as a single
-> replica with `Recreate` strategy, no persistence (`--save "" --appendonly no`),
-> and `--maxmemory-policy noeviction`. A Valkey restart empties the nonce store,
-> so replay protection falls back to each pod's memory until keys refill.
+> **Warning:** The bundled single-node Valkey is for evaluations and demos only;
+> do not use it in production. It runs as a single replica with `Recreate`
+> strategy, no persistence (`--save "" --appendonly no`), and
+> `--maxmemory-policy noeviction`. A Valkey restart empties the nonce store, so
+> replay protection falls back to each pod's memory until keys refill.
 
 | Key                              | Type   | Default           | Description                                                                                                                           |
 | -------------------------------- | ------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -403,20 +393,18 @@ All config values support global fallbacks when deployed via umbrella chart.
 
 #### Audit Configuration
 
-| Key                         | Type   | Default                           | Description                                                                                                                                |
-| --------------------------- | ------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| config.audit.enabled        | bool   | `true`                            | Enable audit logging                                                                                                                       |
-| config.audit.queueDir       | string | `"/var/lib/guardian/audit-queue"` | Audit queue directory, an emptyDir volume (required by 1.3.0; retired in 1.4.0)                                                            |
-| config.audit.queueMaxBytes  | int    | `10737418240`                     | Audit queue size limit, 10 GiB (used by 1.3.0; retired in 1.4.0)                                                                           |
-| config.audit.bufferMaxRows  | int    | `null`                            | Most audit rows held in memory (`-audit-buffer-max-rows`); `null` uses `10000`. Requires 1.4.0+ (1.3.0 exits on this flag)                 |
-| config.audit.bufferMaxBytes | int    | `null`                            | Most estimated bytes of audit rows in memory (`-audit-buffer-max-bytes`); `null` uses `134217728` (128 MiB). Requires 1.4.0+ (1.3.0 exits) |
-| config.audit.batchSize      | int    | `100`                             | Audit batch size                                                                                                                           |
-| config.audit.flushInterval  | string | `"1s"`                            | Audit flush interval                                                                                                                       |
-| config.audit.retentionDays  | int    | `90`                              | Audit retention in days                                                                                                                    |
+| Key                         | Type   | Default | Description                                                                                                                                                                     |
+| --------------------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| config.audit.enabled        | bool   | `true`  | Enable audit logging                                                                                                                                                            |
+| config.audit.bufferMaxRows  | int    | `null`  | Most audit rows held in memory before new rows are dropped (`-audit-buffer-max-rows`); `null` uses `10000`                                                                      |
+| config.audit.bufferMaxBytes | int    | `null`  | Most estimated bytes of audit rows in memory (`-audit-buffer-max-bytes`); `null` uses `134217728` (128 MiB)                                                                     |
+| config.audit.batchSize      | int    | `100`   | Audit batch size                                                                                                                                                                |
+| config.audit.flushInterval  | string | `"1s"`  | Audit flush interval                                                                                                                                                            |
+| config.audit.retentionDays  | int    | `90`    | Retention in days for audit exchanges, agent state history, plugin hook events, and unreferenced blobs and blob provenance; applies even when `config.audit.enabled` is `false` |
 
 #### Valkey Client Settings
 
-Requires Agent Gateway 1.4.0 or later. Applied only when Valkey is configured (`secrets.valkey.name` or `valkey.enabled`). Unset values omit the environment variable so the gateway's own defaults apply.
+Applied only when Valkey is configured (`secrets.valkey.name` or `valkey.enabled`). Unset values omit the environment variable so the gateway's own defaults apply.
 
 | Key                     | Type   | Default | Description                                                                                                        |
 | ----------------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -431,8 +419,7 @@ Requires Agent Gateway 1.4.0 or later. Applied only when Valkey is configured (`
 | config.plugins.enabled                                  | bool   | `false`                                       | Enable the plugin runtime                                                                                              |
 | config.plugins.pollInterval                             | string | `"15s"`                                       | How often to poll for plugin changes                                                                                   |
 | config.plugins.authorizerShadowEnabled                  | bool   | `false`                                       | Evaluate authorizer plugins without enforcing their decisions                                                          |
-| config.plugins.endQueueDir                              | string | `"/var/lib/guardian/plugin-end-queue"`        | Plugin end queue directory, an emptyDir volume (used by 1.3.0; retired in 1.4.0)                                       |
-| config.plugins.endQueueMaxBytes                         | int    | `134217728`                                   | Bounds `request.end` plugin work (128 MiB; disk queue in 1.3.0, shared Postgres queue in 1.4.0)                        |
+| config.plugins.endQueueMaxBytes                         | int    | `134217728`                                   | Bounds `request.end` plugin work queued in the registry database across every replica (128 MiB)                        |
 | config.plugins.artifactCacheDir                         | string | `"/var/lib/guardian/plugin-artifacts"`        | Plugin artifact cache directory, an emptyDir volume                                                                    |
 | config.plugins.artifactStorage.provider                 | string | `""`                                          | Storage provider (`gcs`, `s3`, `azure`, or `file`)                                                                     |
 | config.plugins.artifactStorage.bucket                   | string | `""`                                          | Bucket or container; the mount path when provider is `file`                                                            |
@@ -679,6 +666,33 @@ config:
 Then remove the old setting, and check that Prometheus scrapes the same port;
 see [Prometheus metrics](docs/prometheus-metrics.md).
 
+## Upgrading to 1.4.0
+
+- **Valkey required above 1 replica.** Umbrella installs with
+  `llm-gateway.enabled: true` inherit `llm-gateway.replicaCount: 2` and now fail
+  `helm upgrade` unless Valkey is configured or replicas are lowered. Before
+  upgrading, set one of:
+  - `llm-gateway.secrets.valkey.name` to an external Valkey Secret (recommended
+    for production);
+  - `llm-gateway.valkey.enabled: true` for the bundled single-node Valkey
+    (evaluations and demos only; not for production);
+  - `llm-gateway.replicaCount: 1` to run a single replica without Valkey. With
+    autoscaling on, set `llm-gateway.autoscaling.enabled: false` and
+    `llm-gateway.replicaCount: 1`, or set both
+    `llm-gateway.autoscaling.minReplicas: 1` and
+    `llm-gateway.autoscaling.maxReplicas: 1` (the platform chart defaults
+    `minReplicas` to 2).
+- **Retired disk-queue values.** `config.audit.queueDir`,
+  `config.audit.queueMaxBytes`, and `config.plugins.endQueueDir` are retired in
+  1.4.0 and now fail render until removed from your values files. Audit records
+  buffer in memory (tune with `config.audit.bufferMaxRows` and
+  `config.audit.bufferMaxBytes`), and `request.end` plugin work queues in
+  Postgres (`config.plugins.endQueueMaxBytes` remains supported).
+- **Probe defaults moved to the `metrics` port.** `readinessProbe` now checks
+  `/ready` on `metrics` and `livenessProbe` checks `/health` on `metrics`. This
+  chart requires Agent Gateway 1.4.0 or an image built from `main` at or after
+  `sha-46e77cd`; for an older image, use the 1.3.0 chart.
+
 ## Upgrading from gateway-stack
 
 Earlier releases ran the LLM Gateway in the `gateway-stack` chart, which this chart replaces. Its values moved from `gateway-stack.*` to `llm-gateway.*`, and the resource names and selector labels changed, so Helm replaces the Deployment on upgrade. The umbrella chart fails to render while a `gateway-stack` key remains.
@@ -692,7 +706,7 @@ Earlier releases ran the LLM Gateway in the `gateway-stack` chart, which this ch
 | `llmGateway.registration.credentialSigner.seed`                                                                                                                                                  | `global.secrets.llmGateway.values.credentialSignerSeed` (the umbrella creates `platform-llm-gateway`)                                                     |
 | `llmGateway.registration.credentialSigner.existingSecret`                                                                                                                                        | `secrets.llmGateway.name` when `global.secrets.create` is true, so the umbrella chart doesn't create it; otherwise `global.secrets.llmGateway.secretName` |
 | `llmGateway.registration.credentialSigner.secretKey`                                                                                                                                             | `global.secrets.llmGateway.keys.credentialSignerSeed`                                                                                                     |
-| `llmGateway.plugins.{enabled,pollInterval,authorizerShadowEnabled,endQueueDir,endQueueMaxBytes,artifactCacheDir,artifactStorage,trustedSignerKeys}`                                              | `config.plugins.*`                                                                                                                                        |
+| `llmGateway.plugins.{enabled,pollInterval,authorizerShadowEnabled,endQueueMaxBytes,artifactCacheDir,artifactStorage,trustedSignerKeys}`                                                          | `config.plugins.*` (`endQueueDir` was removed in 1.4; `request.end` work is queued in Postgres)                                                           |
 | `llmGateway.plugins.secrets.resolutionOrder`                                                                                                                                                     | `config.plugins.secrets.resolutionOrder`                                                                                                                  |
 | `llmGateway.plugins.secrets.encryptionKey.{existingSecret,secretKey}`                                                                                                                            | `secrets.pluginSecretsKey.{name,key}`                                                                                                                     |
 | `llmGateway.plugins.secretEnvs`                                                                                                                                                                  | `global.secrets.llmGateway.values.pluginSecretEnvs`                                                                                                       |
@@ -782,13 +796,12 @@ kubectl exec -it deployment/guardian-platform-llm-gateway -n guardian -- curl -s
 
 ## Health Endpoints
 
-| Endpoint      | Ports                        | Description                                                                                                            |
-| ------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `GET /health` | API; also metrics from 1.4.0 | Answers `200` while the process is serving. The default startup, liveness, and readiness probes use it on the API port |
-| `GET /ready`  | API and metrics, from 1.4.0  | Answers `200` once the gateway serves, and `503` before that and from SIGTERM                                          |
+| Endpoint      | Ports           | Description                                                                                                                      |
+| ------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health` | API and metrics | Answers `200` while the process is serving. Default startup probe uses it on `http`; default liveness probe uses it on `metrics` |
+| `GET /ready`  | API and metrics | Answers `200` once the gateway serves, and `503` before that and from SIGTERM. Default readiness probe uses it on `metrics`      |
 
-With 1.4.0 or later, probe readiness with `/ready` and liveness with `/health`,
-both on the metrics port; see [Health Checks](#health-checks).
+See [Health Checks](#health-checks) for probe defaults.
 
 ## Support
 
