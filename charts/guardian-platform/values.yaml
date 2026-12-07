@@ -4905,13 +4905,15 @@ haproxyIngress:
       # Port in the Location header of HTTP-to-HTTPS redirects, as clients
       # reach the Service
       ssl-redirect-port: "443"
-      # -- Global Config Snippet
-      # @default -- `tune.bufsize 32768`
-      # Sets a 32 KB buffer that a request's or response's headers must fit in
-      # at the proxy. Services behind it keep their own limits: Auth Service
-      # and Governance Service accept at most 16 KB of request headers
-      global-config-snippet: |
-        tune.bufsize 32768
+      # -- Global Custom Resource Reference
+      # @default -- `haproxy-ingress-global`
+      # The Global resource the controller builds its global section from, in
+      # the controller's namespace. Must match globalResource.name while
+      # globalResource.create is true. While it is set, the controller ignores
+      # the ConfigMap keys maxconn, nbthread, syslog-server, hard-stop-after,
+      # and global-config-snippet, and the chart fails to render with any of
+      # them or controller.logging.traffic: set them in globalResource.spec
+      cr-global: haproxy-ingress-global
     # -- Service Configuration
     # @default -- See values below
     service:
@@ -4935,6 +4937,37 @@ haproxyIngress:
       # -- Service Annotations
       # @default -- `{}`
       annotations: {}
+  # -- HAProxy Global Section
+  # @default -- See values below
+  # A Global resource (ingress.v3.haproxy.org/v3) for the bundled
+  # controller's global section
+  globalResource:
+    # -- Create Global Resource
+    # @default -- `true`
+    # Set false to leave the global section to the controller's defaults, and
+    # set controller.config.cr-global to null; otherwise the controller names
+    # a resource that does not exist and logs an error on each sync
+    create: true
+    # -- Global Resource Name
+    # @default -- `haproxy-ingress-global`
+    # Releases in one namespace need different names
+    name: haproxy-ingress-global
+    # -- Global Resource Spec
+    # @default -- See values below
+    # Fields of the Global resource's spec, as the controller's Global CRD
+    # names them. The controller still sets its own pidfile, runtime API
+    # socket, master-worker mode, and default log target
+    spec:
+      # -- Buffer Options
+      # @default -- See values below
+      tune_buffer_options:
+        # -- Buffer Size
+        # @default -- `32768`
+        # HAProxy's tune.bufsize, in bytes: all of a request's or response's
+        # headers must fit in it at the proxy, less 1 KB HAProxy reserves for
+        # rewrites. HAProxy's own default is 16384. Auth Service and
+        # Governance Service accept at most 16 KB of request headers
+        bufsize: 32768
 
 # =============================================================================
 # PostgreSQL

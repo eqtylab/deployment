@@ -136,6 +136,28 @@ LoadBalancer.
 > `haproxyIngress.controller.config.response-set-header`, and the
 > ServiceMonitor settings above under
 > `haproxyIngress.controller.serviceMonitor`.
+>
+> The bundled controller is version 3.4, which ignores `global-config-snippet`.
+> The chart sets the buffer size in a `Global` resource instead, named by
+> `haproxyIngress.controller.config.cr-global`; change it with
+> `haproxyIngress.globalResource.spec.tune_buffer_options.bufsize`. On a
+> first install, that resource is created after the controller's CRDs, in a
+> post-install hook. Until the first upgrade adopts it as a release resource,
+> `helm uninstall` leaves it behind (delete it with
+> `kubectl delete globals.ingress.v3.haproxy.org <name>`), and a
+> `helm rollback` to the first revision deletes it, so HAProxy runs with its
+> 16 KB default until the next upgrade.
+
+> **Upgrade note:** While `haproxyIngress.globalResource.create` is `true`
+> (the default), the controller takes its global section from the `Global`
+> resource and ignores the ConfigMap keys `maxconn`, `nbthread`,
+> `hard-stop-after`, `syslog-server`, and `global-config-snippet`. The chart
+> fails to render if `haproxyIngress.controller.config` sets any of them, or
+> if `haproxyIngress.controller.logging.traffic` is set. Move them to
+> `haproxyIngress.globalResource.spec` (`performance_options.maxconn`,
+> `nbthread`, `hard_stop_after`, `log_target_list`), or set
+> `globalResource.create: false` and `controller.config.cr-global: null` to
+> keep them in the ConfigMap.
 
 #### TLS Certificate Management (Required for Production)
 
@@ -746,13 +768,17 @@ Agent Gateway signing proxy settings. See [llm-gateway/README.md](../llm-gateway
 
 The [HAProxy Kubernetes Ingress Controller](https://github.com/haproxytech/helm-charts/tree/main/kubernetes-ingress) chart, bundled for installs without an existing controller. See [Ingress Controller](#ingress-controller-required) for the settings the platform's ingresses expect.
 
-| Key                                               | Type   | Default                          | Description                                                |
-| ------------------------------------------------- | ------ | -------------------------------- | ---------------------------------------------------------- |
-| haproxyIngress.enabled                            | bool   | `false`                          | Install the bundled controller                             |
-| haproxyIngress.nameOverride                       | string | `"haproxy-ingress"`              | Name of the controller's resources                         |
-| haproxyIngress.controller.defaultTLSSecret.secret | string | `"haproxy-ingress-default-cert"` | Secret HAProxy serves for TLS that names none of its hosts |
-| haproxyIngress.controller.defaultTLSSecret.create | bool   | `true`                           | Create a self-signed default certificate Secret            |
-| haproxyIngress.controller.service.type            | string | `"LoadBalancer"`                 | Controller Service type                                    |
+| Key                                                            | Type   | Default                          | Description                                                                                                                |
+| -------------------------------------------------------------- | ------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| haproxyIngress.enabled                                         | bool   | `false`                          | Install the bundled controller                                                                                             |
+| haproxyIngress.nameOverride                                    | string | `"haproxy-ingress"`              | Name of the controller's resources                                                                                         |
+| haproxyIngress.controller.defaultTLSSecret.secret              | string | `"haproxy-ingress-default-cert"` | Secret HAProxy serves for TLS that names none of its hosts                                                                 |
+| haproxyIngress.controller.defaultTLSSecret.create              | bool   | `true`                           | Create a self-signed default certificate Secret                                                                            |
+| haproxyIngress.controller.service.type                         | string | `"LoadBalancer"`                 | Controller Service type                                                                                                    |
+| haproxyIngress.controller.config.cr-global                     | string | `"haproxy-ingress-global"`       | Global resource the controller reads; must match `globalResource.name`, or be `null` when `globalResource.create` is false |
+| haproxyIngress.globalResource.create                           | bool   | `true`                           | Create the Global resource for the controller's global section                                                             |
+| haproxyIngress.globalResource.name                             | string | `"haproxy-ingress-global"`       | Name of the Global resource                                                                                                |
+| haproxyIngress.globalResource.spec.tune_buffer_options.bufsize | int    | `32768`                          | Bytes that a request's or response's headers must fit in at the proxy                                                      |
 
 ### PostgreSQL Configuration
 

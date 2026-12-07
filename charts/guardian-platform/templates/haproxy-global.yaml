@@ -1,0 +1,45 @@
+{{- /*
+Global resource for the bundled HAProxy controller, named by cr-global in the
+controller ConfigMap. A post-install/post-upgrade hook while the Global CRD is
+missing, with release ownership metadata; a release resource once it exists.
+*/}}
+{{- if .Values.haproxyIngress.enabled }}
+{{- $global := .Values.haproxyIngress.globalResource | default dict }}
+{{- if $global.create }}
+{{- if not $global.name }}
+{{- fail "haproxyIngress.globalResource.name must name the Global resource when haproxyIngress.globalResource.create=true" }}
+{{- end }}
+{{- $namespace := .Values.haproxyIngress.namespaceOverride | default .Release.Namespace }}
+{{- $config := .Values.haproxyIngress.controller.config | default dict }}
+{{- $ref := index $config "cr-global" | default "" }}
+{{- if not (or (eq $ref $global.name) (eq $ref (printf "%s/%s" $namespace $global.name))) }}
+{{- fail (printf "haproxyIngress.controller.config.cr-global must be %q, haproxyIngress.globalResource.name, when haproxyIngress.globalResource.create=true; it is %q" $global.name $ref) }}
+{{- end }}
+{{- $ignored := dict "global-config-snippet" "spec fields" "maxconn" "spec.performance_options.maxconn" "nbthread" "spec.nbthread" "hard-stop-after" "spec.hard_stop_after" "syslog-server" "spec.log_target_list" }}
+{{- range $key := keys $ignored | sortAlpha }}
+{{- if hasKey $config $key }}
+{{- fail (printf "haproxyIngress.controller.config.%s has no effect while haproxyIngress.globalResource.create=true: the controller takes its global section from the Global resource. Set it as haproxyIngress.globalResource.%s, then remove it from controller.config" $key (get $ignored $key)) }}
+{{- end }}
+{{- end }}
+{{- if ((.Values.haproxyIngress.controller.logging).traffic) }}
+{{- fail "haproxyIngress.controller.logging.traffic has no effect while haproxyIngress.globalResource.create=true: the controller takes its global section from the Global resource. Set the log targets as haproxyIngress.globalResource.spec.log_target_list, then remove controller.logging.traffic" }}
+{{- end }}
+{{- $crdInstalled := .Capabilities.APIVersions.Has "ingress.v3.haproxy.org/v3/Global" }}
+apiVersion: ingress.v3.haproxy.org/v3
+kind: Global
+metadata:
+  name: {{ $global.name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "guardian-platform.labels" . | nindent 4 }}
+  {{- if not $crdInstalled }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "5"
+    "meta.helm.sh/release-name": {{ .Release.Name }}
+    "meta.helm.sh/release-namespace": {{ .Release.Namespace }}
+  {{- end }}
+spec:
+  {{- toYaml ($global.spec | default dict) | nindent 2 }}
+{{- end }}
+{{- end }}
