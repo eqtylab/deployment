@@ -102,7 +102,7 @@ Stable lifecycle event names emitted by the gateway:
 - `gateway.proxy.end`
 - `gateway.request.end`
 
-Stable proxy error event names emitted by the gateway:
+Stable proxy error and warning event names emitted by the gateway:
 
 - `gateway.proxy.request.read_error`
 - `gateway.proxy.provider_route.error`
@@ -112,6 +112,11 @@ Stable proxy error event names emitted by the gateway:
 - `gateway.proxy.agent_state.error`
 - `gateway.proxy.audit.encode.error`
 - `gateway.proxy.audit.enqueue.error`
+- `gateway.proxy.agent_configuration.refused` (`WARN`): why an agent's verified
+  state gives no configuration, with `agent.id`, `signer.key_id`,
+  `viper.state_cid`, `failure` and `error`. Emitted once per state credential
+  on each replica, so about every three minutes while a failing agent sends
+  requests.
 
 ## 4. Verify in Splunk
 
