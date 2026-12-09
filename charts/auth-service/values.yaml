@@ -604,7 +604,8 @@ config:
   # @default -- See values below
   idp:
     # -- Provider
-    # @default -- `""` (auto-configured from global.secrets.auth.provider, defaults to "auth0")
+    # @default -- `""` (auto-configured from global.secrets.auth.provider)
+    # **REQUIRED** when global.secrets.auth.provider is unset
     # Options: auth0, entra, keycloak
     provider: ""
     # -- OIDC Issuer URL
@@ -968,6 +969,18 @@ config:
     # after login is capped by the IdP token's remaining life
     accessTokenExpirySeconds: 3600
 
+  # ---------------------------------------------------------------------------
+  # API Key Configuration
+  # ---------------------------------------------------------------------------
+
+  # -- API Key Configuration
+  # @default -- See values below
+  apiKeys:
+    # -- Usage Retention Days
+    # @default -- `90`
+    # Days Auth Service keeps API key usage records, from 1 to 36500
+    usageRetentionDays: 90
+
 # =============================================================================
 # NETWORK POLICY CONFIGURATION
 # =============================================================================
@@ -1091,6 +1104,7 @@ migration:
 
 # -- Extra Environment Variables
 # @default -- `[]`
+# Set on the Deployment and the migration Job
 extraEnvVars: []
   # - name: EXTRA_VAR
   #   value: "extra-value"

@@ -11,7 +11,6 @@ Key capabilities:
 - **Agent Registration**: Issues the registration tokens the LLM Gateway verifies when agents enroll
 - **Plugin Publishing**: Signs and stores plugin artifacts and project configuration manifests
 - **Guardian Adapter**: Resolves platform identity, projects, and integrity status from the Auth, Governance, and Integrity Services
-- **VirusTotal Scanning**: Optional scanning of the blobs callers look up through `/v1/vt-scans`
 
 ## Configuration Model
 
@@ -251,15 +250,6 @@ When the umbrella chart creates the platform Secrets (`global.secrets.create`), 
 | ------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | secrets.relay.name | string | Secret holding the relay secret, read into `CONTROL_PLANE_RELAY_SECRET` if it exists; without it, Auth Service checks each connection's address (auto-configured from global.secrets.relay.secretName) |
 
-#### VirusTotal Secret
-
-Only used when config.virusTotal.enabled is true:
-
-| Key                     | Type   | Description                                                                                                  |
-| ----------------------- | ------ | ------------------------------------------------------------------------------------------------------------ |
-| secrets.virusTotal.name | string | Secret holding the VirusTotal API key (**must be set**, unless extraEnvVars sets `CONTROL_PLANE_VT_API_KEY`) |
-| secrets.virusTotal.key  | string | Key holding the API key (defaults to `api-key`)                                                              |
-
 #### Plugin Secrets
 
 | Key                                | Type   | Description                                                                                                                                             |
@@ -327,25 +317,18 @@ All config values support global fallbacks when deployed via umbrella chart.
 
 #### Guardian Adapter Configuration
 
-| Key                                             | Type   | Default | Description                                                                               |
-| ----------------------------------------------- | ------ | ------- | ----------------------------------------------------------------------------------------- |
-| config.adapter.enabled                          | bool   | `false` | Enable the Guardian adapter (set to true by the umbrella chart)                           |
-| config.adapter.authServiceBaseURL               | string | `""`    | Auth Service URL (auto-generated as http://{Release.Name}-auth-service:8080)              |
-| config.adapter.governanceServiceBaseURL         | string | `""`    | Governance Service URL (auto-generated as http://{Release.Name}-governance-service:10001) |
-| config.adapter.httpTimeout                      | string | `"5s"`  | Adapter HTTP timeout                                                                      |
-| config.adapter.projectRuntimeReadTimeout        | string | `"30s"` | Project runtime read timeout                                                              |
-| config.adapter.integrityBaseURL                 | string | `""`    | Integrity Service URL (auto-generated as http://{Release.Name}-integrity-service:3050)    |
-| config.adapter.integrityHTTPTimeout             | string | `"5s"`  | Integrity Service HTTP timeout                                                            |
-| config.adapter.integrityStatusCacheTTL          | string | `"5m"`  | Integrity status cache TTL                                                                |
-| config.adapter.trustedMembershipIssuerDIDs      | list   | `[]`    | Trusted membership credential issuer DIDs                                                 |
-| config.adapter.trustedComplianceIssuerDIDs      | list   | `[]`    | Trusted compliance credential issuer DIDs                                                 |
-| config.adapter.allowEmbeddedCredentialBootstrap | bool   | `false` | Allow embedded credential bootstrap                                                       |
-
-#### VirusTotal Configuration
-
-| Key                       | Type | Default | Description                                                           |
-| ------------------------- | ---- | ------- | --------------------------------------------------------------------- |
-| config.virusTotal.enabled | bool | `false` | Enable VirusTotal scanning; reads the API key from secrets.virusTotal |
+| Key                                             | Type   | Default | Description                                                                            |
+| ----------------------------------------------- | ------ | ------- | -------------------------------------------------------------------------------------- |
+| config.adapter.enabled                          | bool   | `false` | Enable the Guardian adapter (set to true by the umbrella chart)                        |
+| config.adapter.authServiceBaseURL               | string | `""`    | Auth Service URL (auto-generated as http://{Release.Name}-auth-service:8080)           |
+| config.adapter.httpTimeout                      | string | `"5s"`  | Adapter HTTP timeout                                                                   |
+| config.adapter.projectRuntimeReadTimeout        | string | `"30s"` | Project runtime read timeout                                                           |
+| config.adapter.integrityBaseURL                 | string | `""`    | Integrity Service URL (auto-generated as http://{Release.Name}-integrity-service:3050) |
+| config.adapter.integrityHTTPTimeout             | string | `"5s"`  | Integrity Service HTTP timeout                                                         |
+| config.adapter.integrityStatusCacheTTL          | string | `"5m"`  | Integrity status cache TTL                                                             |
+| config.adapter.trustedMembershipIssuerDIDs      | list   | `[]`    | Trusted membership credential issuer DIDs                                              |
+| config.adapter.trustedComplianceIssuerDIDs      | list   | `[]`    | Trusted compliance credential issuer DIDs                                              |
+| config.adapter.allowEmbeddedCredentialBootstrap | bool   | `false` | Allow embedded credential bootstrap                                                    |
 
 #### Audit Configuration
 
@@ -557,8 +540,8 @@ Earlier releases ran the Control Plane in the `gateway-stack` chart. Its values 
 | `controlPlane.{listenAddr,apiBasePath,corsAllowAll,auth,adapter,plugins}`                                                                                                                                      | `config.*`                                                                                                                                                                                                                                |
 | `controlPlane.extraArgs`                                                                                                                                                                                       | `args`                                                                                                                                                                                                                                    |
 | `controlPlane.extraEnv`                                                                                                                                                                                        | `extraEnvVars`                                                                                                                                                                                                                            |
-| `controlPlane.virusTotal.enabled`                                                                                                                                                                              | `config.virusTotal.enabled`                                                                                                                                                                                                               |
-| `controlPlane.virusTotal.{existingSecret,secretKey}`                                                                                                                                                           | `secrets.virusTotal.{name,key}`                                                                                                                                                                                                           |
+| `controlPlane.virusTotal.enabled`                                                                                                                                                                              | Removed; the Control Plane ignores it                                                                                                                                                                                                     |
+| `controlPlane.virusTotal.{existingSecret,secretKey}`                                                                                                                                                           | Removed; the Control Plane ignores it                                                                                                                                                                                                     |
 | `controlPlane.waitForRegistryViews.{enabled,intervalSeconds}`                                                                                                                                                  | `waitDeps.registryViews.*`                                                                                                                                                                                                                |
 | `controlPlane.waitForRegistryViews.image`                                                                                                                                                                      | `global.utilityImages.postgres`, a complete image reference; `pullPolicy` follows `global.imagePullPolicy`, and a digest goes in the reference                                                                                            |
 | `controlPlane.waitForRegistryViews.securityContext`                                                                                                                                                            | Removed; the container runs as UID and GID 999 with the platform's restricted security context                                                                                                                                            |

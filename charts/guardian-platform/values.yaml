@@ -1095,7 +1095,8 @@ auth-service:
     # @default -- See values below
     idp:
       # -- Provider
-      # @default -- `""` (auto-configured from global.secrets.auth.provider, defaults to "auth0")
+      # @default -- `""` (auto-configured from global.secrets.auth.provider)
+      # **REQUIRED** when global.secrets.auth.provider is unset
       # Options: auth0, entra, keycloak
       provider: ""
       # -- OIDC Issuer URL
@@ -1432,6 +1433,18 @@ auth-service:
       # after login is capped by the IdP token's remaining life
       accessTokenExpirySeconds: 3600
 
+    # ---------------------------------------------------------------------------
+    # API Key Configuration
+    # ---------------------------------------------------------------------------
+
+    # -- API Key Configuration
+    # @default -- See values below
+    apiKeys:
+      # -- Usage Retention Days
+      # @default -- `90`
+      # Days Auth Service keeps API key usage records, from 1 to 36500
+      usageRetentionDays: 90
+
   # -- Dependency Wait Configuration
   # @default -- See values below
   # Endpoints the wait-deps init container checks before Auth starts
@@ -1573,6 +1586,7 @@ auth-service:
 
   # -- Extra Environment Variables
   # @default -- `[]`
+  # Set on the Deployment and the migration Job
   extraEnvVars: []
     # - name: EXTRA_VAR
     #   value: "extra-value"
@@ -1949,9 +1963,6 @@ control-plane:
       # -- Auth Service Base URL
       # @default -- `""` (auto-generated: "http://{Release.Name}-auth-service:8080")
       authServiceBaseURL: ""
-      # -- Governance Service Base URL
-      # @default -- `""` (auto-generated: "http://{Release.Name}-governance-service:10001")
-      governanceServiceBaseURL: ""
       # -- Adapter HTTP Timeout
       # @default -- `5s`
       httpTimeout: "5s"
@@ -1976,19 +1987,6 @@ control-plane:
       # -- Allow Embedded Credential Bootstrap
       # @default -- `false`
       allowEmbeddedCredentialBootstrap: false
-
-    # ---------------------------------------------------------------------------
-    # VirusTotal Configuration
-    # ---------------------------------------------------------------------------
-
-    # -- VirusTotal Configuration
-    # @default -- See values below
-    # Optional scanning of the blobs callers look up through /v1/vt-scans
-    virusTotal:
-      # -- Enable VirusTotal Scanning
-      # @default -- `false`
-      # Reads the API key from secrets.virusTotal, unless extraEnvVars sets CONTROL_PLANE_VT_API_KEY
-      enabled: false
 
     # ---------------------------------------------------------------------------
     # Audit Configuration
@@ -2176,18 +2174,6 @@ control-plane:
       # -- Secret Name
       # @default -- `""` (auto-configured from global.secrets.controlPlane.secretName)
       name: ""
-
-    # -- VirusTotal Secret
-    # @default -- See values below
-    # Only used when config.virusTotal.enabled is true
-    virusTotal:
-      # -- Secret Name
-      # @default -- `""`
-      # **REQUIRED** when config.virusTotal.enabled is true, unless extraEnvVars sets CONTROL_PLANE_VT_API_KEY
-      name: ""
-      # -- Secret Key
-      # @default -- `""` (defaults to "api-key")
-      key: ""
 
     # -- Plugin Publisher Signer Secret
     # @default -- See values below
@@ -3587,6 +3573,23 @@ governance-service:
   # Optional pod host aliases (local qualification DNS only)
   hostAliases: []
 
+  # -- Extra Environment Variables
+  # @default -- `[]`
+  # Set after the chart's own, for settings the chart has no value for, such as AUTH_CACHE_TTL, AUTH_CLIENT_TIMEOUT and OTEL_*
+  extraEnvVars: []
+    # - name: EXTRA_VAR
+    #   value: "extra-value"
+
+  # -- Extra Environment Variables Secret
+  # @default -- `""`
+  # Secret whose keys become environment variables
+  extraEnvVarsSecret: ""
+
+  # -- Extra Environment Variables ConfigMap
+  # @default -- `""`
+  # ConfigMap whose keys become environment variables
+  extraEnvVarsConfigMap: ""
+
 # =============================================================================
 # Guardian
 # =============================================================================
@@ -4432,6 +4435,23 @@ integrity-service:
       # @default -- `""` (auto-configured from global.secrets.relay.secretName)
       name: ""
 
+  # -- Extra Environment Variables
+  # @default -- `[]`
+  # Set after the chart's own, for settings the chart has no value for, such as RUST_LOG, BLOB_STORE_FETCH_CONCURRENCY_LIMIT and OTEL_*
+  extraEnvVars: []
+    # - name: EXTRA_VAR
+    #   value: "extra-value"
+
+  # -- Extra Environment Variables Secret
+  # @default -- `""`
+  # Secret whose keys become environment variables
+  extraEnvVarsSecret: ""
+
+  # -- Extra Environment Variables ConfigMap
+  # @default -- `""`
+  # ConfigMap whose keys become environment variables
+  extraEnvVarsConfigMap: ""
+
 # =============================================================================
 # LLM Gateway
 # =============================================================================
@@ -4787,6 +4807,25 @@ llm-gateway:
       # -- OpenAI Upstream URL
       # @default -- `https://api.openai.com`
       openaiURL: "https://api.openai.com"
+      # -- ChatGPT Backend Upstream URL
+      # @default -- `https://chatgpt.com/backend-api`
+      chatgptBackendURL: "https://chatgpt.com/backend-api"
+      # -- Gemini Upstream URL
+      # @default -- `https://generativelanguage.googleapis.com`
+      geminiURL: "https://generativelanguage.googleapis.com"
+      # -- Vertex AI Upstream URL
+      # @default -- `https://aiplatform.googleapis.com`
+      vertexAIURL: "https://aiplatform.googleapis.com"
+      # -- Approved Upstream Ranges
+      # @default -- `[]`
+      # Private CIDR ranges or addresses where model catalog deployments may be
+      # reached, such as an in-cluster model server. Passed as -approved-upstream-range
+      approvedRanges: []
+
+    # -- Max Request Body Bytes
+    # @default -- `null` (gateway default 32 MiB)
+    # Most bytes accepted per inbound request body
+    maxRequestBodyBytes: null
 
     # -- Request Signature Configuration
     # @default -- See values below
@@ -4819,10 +4858,17 @@ llm-gateway:
       # @default -- `control-plane`
       # Must match the Control Plane's config.auth.registrationTokenIssuer
       tokenIssuer: "control-plane"
+      # -- API Key Enrollment
+      # @default -- `true`
+      # Lets agents enroll with an Auth Service API key that has the Register Agents
+      # scope; false accepts only registration tokens. Read when enabled is true.
+      # This path does not apply the Control Plane's config.auth.allowedEmailDomains
+      apiKeys: true
 
     # -- Auth Service Base URL
-    # @default -- `""`
-    # Enables API-key agent enrollment; empty disables it. Agent registration is separate
+    # @default -- `""` (`http://<release>-auth-service:8080`)
+    # Auth Service URL for API-key enrollment, used when registration.enabled and
+    # registration.apiKeys are true
     authServiceBaseURL: ""
 
     # ---------------------------------------------------------------------------

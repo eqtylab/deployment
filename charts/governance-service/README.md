@@ -562,6 +562,14 @@ The governance-service background worker authenticates against the auth-service 
 | config.serviceAccount.existingSecret            | string | `""`                  | Override secret name (falls back to secrets.authService)               |
 | config.serviceAccount.existingSecretKeys.apiKey | string | `"api-secret"`        | Key within the secret containing the auth-service API key              |
 
+### Extra Environment Variables
+
+| Key                   | Type   | Default | Description                                                                                                                                                   |
+| --------------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| extraEnvVars          | list   | `[]`    | Extra environment variables, set after the chart's own; for settings the chart has no value for, such as `AUTH_CACHE_TTL`, `AUTH_CLIENT_TIMEOUT` and `OTEL_*` |
+| extraEnvVarsSecret    | string | `""`    | Secret whose keys become environment variables                                                                                                                |
+| extraEnvVarsConfigMap | string | `""`    | ConfigMap whose keys become environment variables                                                                                                             |
+
 ## Configuration Inheritance
 
 When deployed via the umbrella chart, configuration follows this precedence (highest to lowest):

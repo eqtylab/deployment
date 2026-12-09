@@ -40,6 +40,11 @@ data:
   TRUSTED_PROXY_CIDRS: {{ .Values.config.trustedProxyCIDRs | default "" | quote }}
 
   # ==========================================================================
+  # API Key Configuration
+  # ==========================================================================
+  API_KEY_USAGE_RETENTION_DAYS: {{ ((.Values.config).apiKeys).usageRetentionDays | toString | quote }}
+
+  # ==========================================================================
   # Database Configuration
   # ==========================================================================
   DB_HOST: "{{ .Values.externalDatabase.host | default ((.Values.global).postgresql).host | default (printf "%s-postgresql" .Release.Name) }}"

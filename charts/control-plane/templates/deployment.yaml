@@ -11,18 +11,6 @@
 {{- end }}
 {{- end }}
 {{- end }}
-{{- $vtSecretName := .Values.secrets.virusTotal.name }}
-{{- if and .Values.config.virusTotal.enabled (not $vtSecretName) }}
-{{- $vtExtraEnv := false }}
-{{- range .Values.extraEnvVars }}
-{{- if eq (.name | toString) "CONTROL_PLANE_VT_API_KEY" }}
-{{- $vtExtraEnv = true }}
-{{- end }}
-{{- end }}
-{{- if not $vtExtraEnv }}
-{{- fail "secrets.virusTotal.name is required when config.virusTotal.enabled is true, unless extraEnvVars sets CONTROL_PLANE_VT_API_KEY" }}
-{{- end }}
-{{- end }}
 {{- $storage := .Values.config.plugins.artifactStorage }}
 {{- $storageSecrets := .Values.secrets.pluginArtifactStorage }}
 {{- include "control-plane.objectStorage.validate" (dict "storage" $storage "secrets" $storageSecrets "configPath" "config.plugins.artifactStorage" "secretsPath" "secrets.pluginArtifactStorage" "filePathField" "bucket" "requireCleanFilePath" false) }}
@@ -194,7 +182,6 @@ spec:
             {{- if $adapter.enabled }}
             - -adapter-auth-enabled=true
             - {{ printf "-adapter-auth-service-base-url=%s" ($adapter.authServiceBaseURL | default (printf "http://%s-auth-service:8080" .Release.Name)) | quote }}
-            - {{ printf "-adapter-governance-service-base-url=%s" ($adapter.governanceServiceBaseURL | default (printf "http://%s-governance-service:10001" .Release.Name)) | quote }}
             - {{ printf "-adapter-http-timeout=%s" $adapter.httpTimeout | quote }}
             - {{ printf "-adapter-project-runtime-read-timeout=%s" $adapter.projectRuntimeReadTimeout | quote }}
             - {{ printf "-adapter-integrity-base-url=%s" ($adapter.integrityBaseURL | default (printf "http://%s-integrity-service:3050" .Release.Name)) | quote }}
@@ -209,9 +196,6 @@ spec:
             {{- end }}
             {{- if $adapter.allowEmbeddedCredentialBootstrap }}
             - -adapter-allow-embedded-credential-bootstrap=true
-            {{- end }}
-            {{- if .Values.config.virusTotal.enabled }}
-            - -vt-enabled=true
             {{- end }}
 
             # ========================================================================
@@ -296,17 +280,6 @@ spec:
                   name: {{ ((.Values.secrets).relay).name | default (((.Values.global).secrets).relay).secretName | default "platform-relay" | quote }}
                   key: {{ ((((.Values.global).secrets).relay).keys).secret | default "relay-secret" | quote }}
                   optional: true
-
-            # ========================================================================
-            # VirusTotal Configuration
-            # ========================================================================
-            {{- if and .Values.config.virusTotal.enabled $vtSecretName }}
-            - name: CONTROL_PLANE_VT_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $vtSecretName | quote }}
-                  key: {{ .Values.secrets.virusTotal.key | default "api-key" | quote }}
-            {{- end }}
 
             {{- if $auditBodyStorage.provider }}
 

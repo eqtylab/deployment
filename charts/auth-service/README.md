@@ -495,11 +495,11 @@ When the umbrella chart creates the platform Secrets (`global.secrets.create`), 
 
 #### Identity Provider Configuration
 
-| Key                               | Type   | Default | Description                                                                                                                              |
-| --------------------------------- | ------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| config.idp.provider               | string | `""`    | IDP type: auth0, entra, or keycloak; other values fail the render (auto-configured from global.secrets.auth.provider, defaults to auth0) |
-| config.idp.issuer                 | string | `""`    | OIDC issuer URL                                                                                                                          |
-| config.idp.skipIssuerVerification | bool   | `false` | Skip issuer verification (dev only)                                                                                                      |
+| Key                               | Type   | Default | Description                                                                                                                                      |
+| --------------------------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| config.idp.provider               | string | `""`    | IDP type: auth0, entra, or keycloak; other values fail the render (auto-configured from global.secrets.auth.provider; REQUIRED when it is unset) |
+| config.idp.issuer                 | string | `""`    | OIDC issuer URL                                                                                                                                  |
+| config.idp.skipIssuerVerification | bool   | `false` | Skip issuer verification (dev only)                                                                                                              |
 
 **Auth0 Configuration (only used when provider is "auth0"):**
 
@@ -607,6 +607,12 @@ generates its own.
 | config.tokenExchange.privateKey               | string | `""`                      | Token exchange private key (auto-configured from the `global.secrets.auth.keycloak` or `global.secrets.auth.entra` Secret)                                                   |
 | config.tokenExchange.accessTokenExpirySeconds | int    | `3600`                    | Access token lifetime in seconds, clamped to `86400` (24h) by the service. Applied on token refresh; the first token after login is capped by the IdP token's remaining life |
 
+#### API Key Configuration
+
+| Key                               | Type | Default | Description                                                    |
+| --------------------------------- | ---- | ------- | -------------------------------------------------------------- |
+| config.apiKeys.usageRetentionDays | int  | `90`    | Days Auth Service keeps API key usage records, from 1 to 36500 |
+
 ### Advanced: Network Policy Configuration
 
 | Key                   | Type | Default         | Description                                                                                                                                                                                         |
@@ -637,7 +643,7 @@ rotated Secret before running the upgrade.
 | --------------------- | ------ | ------- | ---------------------------------------------------------------------- |
 | volumes               | list   | `[]`    | Additional volumes on the Deployment; a `tmp` emptyDir is always added |
 | volumeMounts          | list   | `[]`    | Additional volumeMounts on the Deployment; `/tmp` is always mounted    |
-| extraEnvVars          | list   | `[]`    | Extra environment variables                                            |
+| extraEnvVars          | list   | `[]`    | Extra environment variables, on the Deployment and the migration Job   |
 | extraEnvVarsSecret    | string | `""`    | Secret containing extra env vars                                       |
 | extraEnvVarsConfigMap | string | `""`    | ConfigMap containing extra env vars                                    |
 | extraContainers       | list   | `[]`    | Extra containers to add to the pod                                     |

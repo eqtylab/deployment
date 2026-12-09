@@ -20,7 +20,6 @@ Configuration:
   Bearer Mode: {{ .Values.config.auth.bearer.mode | default "oidc" }}
   Guardian Adapter: {{ if .Values.config.adapter.enabled }}enabled{{ else }}disabled{{ end }}
   Plugin Artifact Storage: {{ .Values.config.plugins.artifactStorage.provider | default "not set" }}
-  VirusTotal Scanning: {{ if .Values.config.virusTotal.enabled }}enabled{{ else }}disabled{{ end }}
 
 To check the status:
   kubectl get pods -l app.kubernetes.io/name={{ include "control-plane.name" . }} -n {{ .Release.Namespace }}

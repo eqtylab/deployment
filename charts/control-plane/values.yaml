@@ -390,9 +390,6 @@ config:
     # -- Auth Service Base URL
     # @default -- `""` (auto-generated: "http://{Release.Name}-auth-service:8080")
     authServiceBaseURL: ""
-    # -- Governance Service Base URL
-    # @default -- `""` (auto-generated: "http://{Release.Name}-governance-service:10001")
-    governanceServiceBaseURL: ""
     # -- Adapter HTTP Timeout
     # @default -- `5s`
     httpTimeout: "5s"
@@ -417,19 +414,6 @@ config:
     # -- Allow Embedded Credential Bootstrap
     # @default -- `false`
     allowEmbeddedCredentialBootstrap: false
-
-  # ---------------------------------------------------------------------------
-  # VirusTotal Configuration
-  # ---------------------------------------------------------------------------
-
-  # -- VirusTotal Configuration
-  # @default -- See values below
-  # Optional scanning of the blobs callers look up through /v1/vt-scans
-  virusTotal:
-    # -- Enable VirusTotal Scanning
-    # @default -- `false`
-    # Reads the API key from secrets.virusTotal, unless extraEnvVars sets CONTROL_PLANE_VT_API_KEY
-    enabled: false
 
   # ---------------------------------------------------------------------------
   # Audit Configuration
@@ -617,18 +601,6 @@ secrets:
     # -- Secret Name
     # @default -- `""` (auto-configured from global.secrets.controlPlane.secretName)
     name: ""
-
-  # -- VirusTotal Secret
-  # @default -- See values below
-  # Only used when config.virusTotal.enabled is true
-  virusTotal:
-    # -- Secret Name
-    # @default -- `""`
-    # **REQUIRED** when config.virusTotal.enabled is true, unless extraEnvVars sets CONTROL_PLANE_VT_API_KEY
-    name: ""
-    # -- Secret Key
-    # @default -- `""` (defaults to "api-key")
-    key: ""
 
   # -- Plugin Publisher Signer Secret
   # @default -- See values below

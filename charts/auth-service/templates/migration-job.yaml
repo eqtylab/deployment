@@ -105,6 +105,9 @@ spec:
                   name: {{ .Values.secrets.authService.name | default (((.Values.global).secrets).authService).secretName | required "secrets.authService.name (or global.secrets.authService.secretName) is required when config.apiSecret or config.jwtSecret is empty" | quote }}
                   key: {{ ((((.Values.global).secrets).authService).keys).apiSecret | default "api-secret" | quote }}
               {{- end }}
+            {{- with .Values.extraEnvVars }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- with .Values.migration.resources }}
           resources:
             {{- toYaml . | nindent 12 }}

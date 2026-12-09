@@ -753,3 +753,20 @@ localStorageCA:
 # -- Optional pod host aliases (local qualification DNS only)
 # @default -- `[]`
 hostAliases: []
+
+# -- Extra Environment Variables
+# @default -- `[]`
+# Set after the chart's own, for settings the chart has no value for, such as AUTH_CACHE_TTL, AUTH_CLIENT_TIMEOUT and OTEL_*
+extraEnvVars: []
+  # - name: EXTRA_VAR
+  #   value: "extra-value"
+
+# -- Extra Environment Variables Secret
+# @default -- `""`
+# Secret whose keys become environment variables
+extraEnvVarsSecret: ""
+
+# -- Extra Environment Variables ConfigMap
+# @default -- `""`
+# ConfigMap whose keys become environment variables
+extraEnvVarsConfigMap: ""

@@ -94,7 +94,7 @@ settings at render time.
 */}}
 {{- define "auth-service.validate" -}}
 {{- $idpProvider := include "auth-service.idpProvider" . -}}
-{{- if not (has $idpProvider (list "" "auth0" "entra" "keycloak")) -}}
+{{- if not (has $idpProvider (list "auth0" "entra" "keycloak")) -}}
 {{- fail (printf "config.idp.provider (or global.secrets.auth.provider) must be auth0, entra or keycloak, got %q" $idpProvider) -}}
 {{- end -}}
 {{- $keyMgmtProvider := include "auth-service.keyManagementProvider" . -}}
@@ -111,11 +111,15 @@ settings at render time.
 {{- end -}}
 {{- if .Values.config.tokenExchange.enabled -}}
 {{- if not (has $idpProvider (list "entra" "keycloak")) -}}
-{{- fail (printf "config.tokenExchange.enabled requires idp provider keycloak or entra, got %q" ($idpProvider | default "auth0")) -}}
+{{- fail (printf "config.tokenExchange.enabled requires idp provider keycloak or entra, got %q" $idpProvider) -}}
 {{- end -}}
 {{- if and (eq $idpProvider "entra") (((.Values.global).secrets).create) (not .Values.config.tokenExchange.privateKey) (not (((((.Values.global).secrets).auth).entra).values).tokenExchangePrivateKey) -}}
 {{- fail "global.secrets.auth.entra.values.tokenExchangePrivateKey (or config.tokenExchange.privateKey) is required when tokenExchange is enabled, idp provider is entra and global.secrets.create is true" -}}
 {{- end -}}
+{{- end -}}
+{{- $usageRetentionDays := toString ((.Values.config).apiKeys).usageRetentionDays -}}
+{{- if or (not (regexMatch "^[0-9]+$" $usageRetentionDays)) (lt (atoi $usageRetentionDays) 1) (gt (atoi $usageRetentionDays) 36500) -}}
+{{- fail (printf "config.apiKeys.usageRetentionDays must be a whole number of days from 1 to 36500; it is %q" $usageRetentionDays) -}}
 {{- end -}}
 {{- $trustedProxies := .Values.config.trustedProxyCIDRs -}}
 {{- if not (or (kindIs "invalid" $trustedProxies) (kindIs "string" $trustedProxies)) -}}

@@ -514,3 +514,20 @@ secrets:
     # -- Secret Name
     # @default -- `""` (auto-configured from global.secrets.relay.secretName)
     name: ""
+
+# -- Extra Environment Variables
+# @default -- `[]`
+# Set after the chart's own, for settings the chart has no value for, such as RUST_LOG, BLOB_STORE_FETCH_CONCURRENCY_LIMIT and OTEL_*
+extraEnvVars: []
+  # - name: EXTRA_VAR
+  #   value: "extra-value"
+
+# -- Extra Environment Variables Secret
+# @default -- `""`
+# Secret whose keys become environment variables
+extraEnvVarsSecret: ""
+
+# -- Extra Environment Variables ConfigMap
+# @default -- `""`
+# ConfigMap whose keys become environment variables
+extraEnvVarsConfigMap: ""

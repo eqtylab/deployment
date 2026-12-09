@@ -119,6 +119,14 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ include "governance-service.fullname" . }}
+            {{- if .Values.extraEnvVarsSecret }}
+            - secretRef:
+                name: {{ .Values.extraEnvVarsSecret }}
+            {{- end }}
+            {{- if .Values.extraEnvVarsConfigMap }}
+            - configMapRef:
+                name: {{ .Values.extraEnvVarsConfigMap }}
+            {{- end }}
           env:
           # ========================================================================
           # Application Configuration
@@ -157,11 +165,12 @@ spec:
           # ========================================================================
           # Storage Configuration
           # ========================================================================
-          {{- $storageProvider := .Values.config.storageProvider }}
-          {{- if $storageProvider }}
+          {{- $storageProvider := .Values.config.storageProvider | default "" }}
+          {{- if not (has $storageProvider (list "aws_s3" "azure_blob" "gcs")) }}
+          {{- fail (printf "config.storageProvider must be aws_s3, azure_blob or gcs, got %q" $storageProvider) }}
+          {{- end }}
           - name: STORAGE_PROVIDER
             value: {{ $storageProvider | quote }}
-          {{- end }}
 
           {{- if eq $storageProvider "gcs" }}
 
@@ -411,6 +420,12 @@ spec:
           # plus every certificate in SSL_CERT_DIR, so the local CA is additive.
           - name: SSL_CERT_DIR
             value: /etc/ssl/local-storage
+          {{- end }}
+          {{- with .Values.extraEnvVars }}
+          # ========================================================================
+          # Extra Environment Variables
+          # ========================================================================
+          {{- toYaml . | nindent 10 }}
           {{- end }}
           volumeMounts:
             {{- if .Values.localStorageCA.configMapName }}

@@ -835,23 +835,23 @@ Shared PostgreSQL connection settings:
 
 Authentication and authorization service settings. See [auth-service/README.md](../auth-service/README.md) for complete documentation.
 
-| Key                                                                 | Type   | Default    | Description                                                                                                                       |
-| ------------------------------------------------------------------- | ------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| auth-service.enabled                                                | bool   | `true`     | Enable Auth Service                                                                                                               |
-| auth-service.replicaCount                                           | int    | `2`        | Number of replicas                                                                                                                |
-| auth-service.config.idp.provider                                    | string | `""`       | IDP provider (auto-configured from global.secrets.auth.provider)                                                                  |
-| auth-service.config.keyManagement.provider                          | string | `""`       | Key management provider (auto-configured from global.secrets.keyManagement.provider)                                              |
-| auth-service.config.trustedProxyCIDRs                               | string | `""`       | Comma-separated CIDRs or addresses of an ingress that can't send the relay secret; list only addresses no other workload can have |
-| auth-service.secrets.keyManagement.openbao.name                     | string | `""`       | Operator-managed token Secret override; takes precedence over global.secrets.keyManagement.openbao.secretName (token_file only).  |
-| auth-service.config.keyManagement.openbao                           | object | see values | OpenBao Transit endpoint, CA and workload-auth settings (provider `openbao`; see the auth-service chart README)                   |
-| auth-service.config.keyManagement.openbao.auth.reviewer.create      | bool   | `false`    | Create a separate reviewer ServiceAccount and system:auth-delegator binding; never grant Auth TokenReview permissions.            |
-| auth-service.config.keyManagement.openbao.auth.reviewer.name        | string | `""`       | Reviewer name; defaults to <release>-auth-service-openbao-reviewer.                                                               |
-| auth-service.config.keyManagement.openbao.auth.reviewer.tokenSecret | bool   | `false`    | Create a long-lived reviewer token Secret for external OpenBao. Leave false when OpenBao uses its local projected token.          |
-| auth-service.config.keyManagement.openbao.networkPolicy.to          | list   | `[]`       | OpenBao egress peers (namespaceSelector, podSelector or ipBlock); requires networkPolicy.enabled. Empty adds no rule.             |
-| auth-service.config.keyManagement.openbao.networkPolicy.port        | int    | `8200`     | OpenBao egress TCP port; applies to networkPolicy.to.                                                                             |
-| auth-service.ingress.enabled                                        | bool   | `false`    | Enable ingress                                                                                                                    |
-| auth-service.autoscaling.enabled                                    | bool   | `false`    | Enable horizontal pod autoscaling                                                                                                 |
-| auth-service.waitDeps.governanceService.enabled                     | bool   | `true`     | Wait for the Governance Service before Auth starts; set false when governance-service.enabled is false                            |
+| Key                                                                 | Type   | Default    | Description                                                                                                                                          |
+| ------------------------------------------------------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| auth-service.enabled                                                | bool   | `true`     | Enable Auth Service                                                                                                                                  |
+| auth-service.replicaCount                                           | int    | `2`        | Number of replicas                                                                                                                                   |
+| auth-service.config.idp.provider                                    | string | `""`       | IDP provider: auth0, entra, or keycloak; other values fail the render (auto-configured from global.secrets.auth.provider; REQUIRED when it is unset) |
+| auth-service.config.keyManagement.provider                          | string | `""`       | Key management provider (auto-configured from global.secrets.keyManagement.provider)                                                                 |
+| auth-service.config.trustedProxyCIDRs                               | string | `""`       | Comma-separated CIDRs or addresses of an ingress that can't send the relay secret; list only addresses no other workload can have                    |
+| auth-service.secrets.keyManagement.openbao.name                     | string | `""`       | Operator-managed token Secret override; takes precedence over global.secrets.keyManagement.openbao.secretName (token_file only).                     |
+| auth-service.config.keyManagement.openbao                           | object | see values | OpenBao Transit endpoint, CA and workload-auth settings (provider `openbao`; see the auth-service chart README)                                      |
+| auth-service.config.keyManagement.openbao.auth.reviewer.create      | bool   | `false`    | Create a separate reviewer ServiceAccount and system:auth-delegator binding; never grant Auth TokenReview permissions.                               |
+| auth-service.config.keyManagement.openbao.auth.reviewer.name        | string | `""`       | Reviewer name; defaults to <release>-auth-service-openbao-reviewer.                                                                                  |
+| auth-service.config.keyManagement.openbao.auth.reviewer.tokenSecret | bool   | `false`    | Create a long-lived reviewer token Secret for external OpenBao. Leave false when OpenBao uses its local projected token.                             |
+| auth-service.config.keyManagement.openbao.networkPolicy.to          | list   | `[]`       | OpenBao egress peers (namespaceSelector, podSelector or ipBlock); requires networkPolicy.enabled. Empty adds no rule.                                |
+| auth-service.config.keyManagement.openbao.networkPolicy.port        | int    | `8200`     | OpenBao egress TCP port; applies to networkPolicy.to.                                                                                                |
+| auth-service.ingress.enabled                                        | bool   | `false`    | Enable ingress                                                                                                                                       |
+| auth-service.autoscaling.enabled                                    | bool   | `false`    | Enable horizontal pod autoscaling                                                                                                                    |
+| auth-service.waitDeps.governanceService.enabled                     | bool   | `true`     | Wait for the Governance Service before Auth starts; set false when governance-service.enabled is false                                               |
 
 ### Control Plane Configuration
 
@@ -964,8 +964,11 @@ Agent Gateway signing proxy settings. See [llm-gateway/README.md](../llm-gateway
 | llm-gateway.externalDatabase.pool.maxIdleConns | int    | `null`         | Per-pod DB pool max idle connections (`null` leaves `min(8, maxOpenConns)`)                                                  |
 | llm-gateway.config.metricsListenAddr           | string | `":10001"`     | Metrics listen address, exposed as the container port `metrics`; set it here, not with `-metrics-listen` in `args`           |
 | llm-gateway.config.deploymentEnvironment       | string | `"production"` | Reported on audit events and used by gateway runtime policy                                                                  |
+| llm-gateway.config.upstreams.approvedRanges    | list   | `[]`           | Private CIDR ranges or addresses where model catalog deployments may be reached                                              |
+| llm-gateway.config.maxRequestBodyBytes         | int    | `null`         | Most bytes accepted per inbound request body (`null` leaves the gateway default, 32 MiB)                                     |
 | llm-gateway.config.registration.enabled        | bool   | `false`        | Enable agent registration; reads global.secrets.controlPlane and global.secrets.llmGateway                                   |
-| llm-gateway.config.authServiceBaseURL          | string | `""`           | Auth Service URL for API-key enrollment; empty disables it                                                                   |
+| llm-gateway.config.registration.apiKeys        | bool   | `true`         | Accept Auth Service API keys with Register Agents; false accepts only registration tokens                                    |
+| llm-gateway.config.authServiceBaseURL          | string | `""`           | Auth Service URL for API-key enrollment (`http://<release>-auth-service:8080`)                                               |
 | llm-gateway.config.audit.bufferMaxRows         | int    | `null`         | Most audit rows held in memory (`null` leaves gateway default `10000`)                                                       |
 | llm-gateway.config.audit.bufferMaxBytes        | int    | `null`         | Most estimated bytes of audit rows in memory (`null` leaves gateway default `134217728`, 128 MiB)                            |
 | llm-gateway.config.audit.bodyStorage.provider  | string | `""`           | Audit body storage provider (`gcs`, `s3`, `azure`, or `file`); empty keeps bodies inline in Postgres                         |
@@ -1727,6 +1730,18 @@ The `llm-gateway` chart now sets the gateway's metrics address from
 `llm-gateway.extraEnvVars`, move it to `llm-gateway.config.metricsListenAddr`;
 the render fails while either one sets a different address. See
 [llm-gateway/README.md](../llm-gateway/README.md#upgrading-to-configmetricslistenaddr).
+
+### Upgrading to API-key enrollment by default
+
+With `llm-gateway.config.registration.enabled`, the LLM Gateway now accepts
+Auth Service API keys that have the Register Agents scope, and checks them with
+this release's Auth Service unless `llm-gateway.config.authServiceBaseURL` names
+another. Before, an empty `llm-gateway.config.authServiceBaseURL` left API-key
+enrollment off. The gateway does not apply
+`control-plane.config.auth.allowedEmailDomains` to these keys: if you set that
+list, set `llm-gateway.config.registration.apiKeys: false` to keep accepting
+only registration tokens. See
+[llm-gateway/README.md](../llm-gateway/README.md#upgrading-to-140).
 
 ### Upgrading to Skill Scanner
 

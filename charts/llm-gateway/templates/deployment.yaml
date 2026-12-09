@@ -42,6 +42,22 @@
 {{- if $plugins.endQueueDir }}
 {{- fail "config.plugins.endQueueDir is retired in 1.4.0 (request.end plugin work queues in Postgres, bounded by config.plugins.endQueueMaxBytes); remove it from your values file" }}
 {{- end }}
+{{- $upstreams := .Values.config.upstreams }}
+{{- $approvedRanges := $upstreams.approvedRanges | default list }}
+{{- if not (kindIs "slice" $approvedRanges) }}
+{{- fail (printf "config.upstreams.approvedRanges must be a list of CIDR ranges or addresses (got %v)" $approvedRanges) }}
+{{- end }}
+{{- range $approvedRanges }}
+{{- if or (not (kindIs "string" .)) (not (trim .)) }}
+{{- fail (printf "config.upstreams.approvedRanges entries must be non-empty CIDR ranges or addresses (got %q)" (toString .)) }}
+{{- end }}
+{{- end }}
+{{- $maxBody := .Values.config.maxRequestBodyBytes }}
+{{- if not (kindIs "invalid" $maxBody) }}
+{{- if or (not (has (kindOf $maxBody) (list "int" "int64" "float64"))) (ne (float64 $maxBody) (float64 (int64 $maxBody))) (lt (int64 $maxBody) 1) }}
+{{- fail (printf "config.maxRequestBodyBytes must be a whole number, at least 1 (got %v)" $maxBody) }}
+{{- end }}
+{{- end }}
 {{- $auditMaxRowsSet := not (kindIs "invalid" $audit.bufferMaxRows) }}
 {{- if $auditMaxRowsSet }}
 {{- if or (not (has (kindOf $audit.bufferMaxRows) (list "int" "int64" "float64"))) (ne (float64 $audit.bufferMaxRows) (float64 (int $audit.bufferMaxRows))) (lt (int $audit.bufferMaxRows) 1) }}
@@ -249,6 +265,15 @@ spec:
             - -registry-backend=postgres
             - {{ printf "-anthropic-upstream-url=%s" .Values.config.upstreams.anthropicURL | quote }}
             - {{ printf "-openai-upstream-url=%s" .Values.config.upstreams.openaiURL | quote }}
+            - {{ printf "-chatgpt-backend-upstream-url=%s" .Values.config.upstreams.chatgptBackendURL | quote }}
+            - {{ printf "-gemini-upstream-url=%s" .Values.config.upstreams.geminiURL | quote }}
+            - {{ printf "-vertex-ai-upstream-url=%s" .Values.config.upstreams.vertexAIURL | quote }}
+            {{- range $approvedRanges }}
+            - {{ printf "-approved-upstream-range=%s" (trim .) | quote }}
+            {{- end }}
+            {{- if not (kindIs "invalid" $maxBody) }}
+            - -max-request-body-bytes={{ int64 $maxBody }}
+            {{- end }}
 
             # ========================================================================
             # Request Signature Configuration
@@ -261,8 +286,12 @@ spec:
             # Agent Registration Configuration
             # ========================================================================
             - -agent-registration-enabled={{ ternary "true" "false" .Values.config.registration.enabled }}
-            {{- if .Values.config.authServiceBaseURL }}
-            - {{ printf "-auth-service-base-url=%s" .Values.config.authServiceBaseURL | quote }}
+            {{- $registration := .Values.config.registration }}
+            {{- if not (kindIs "bool" (dig "apiKeys" true $registration)) }}
+            {{- fail (printf "config.registration.apiKeys must be true or false, got %v" $registration.apiKeys) }}
+            {{- end }}
+            {{- if and $registration.enabled (dig "apiKeys" true $registration) }}
+            - {{ printf "-auth-service-base-url=%s" (.Values.config.authServiceBaseURL | default (printf "http://%s-auth-service:8080" .Release.Name)) | quote }}
             {{- end }}
 
             # ========================================================================

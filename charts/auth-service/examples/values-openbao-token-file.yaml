@@ -13,6 +13,9 @@
 # Requires an auth-service image that includes eqtylab/guardian#271 (the first release after 1.2.0 ships it);
 # set config.server.environment as for any other deployment.
 config:
+  idp:
+    # Identity provider: auth0, entra or keycloak
+    provider: keycloak
   keyManagement:
     provider: openbao
     openbao:

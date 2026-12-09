@@ -393,17 +393,22 @@ All config values support global fallbacks when deployed via umbrella chart.
 
 #### Application Settings
 
-| Key                               | Type   | Default                       | Description                                                                                                                               |
-| --------------------------------- | ------ | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| config.listenAddr                 | string | `":10000"`                    | Listen address                                                                                                                            |
-| config.metricsListenAddr          | string | `":10001"`                    | Metrics listen address, passed as `-metrics-listen` and exposed as the container port `metrics`; its port must differ from `service.port` |
-| config.deploymentEnvironment      | string | `""`                          | Reported on audit events and used by gateway runtime policy                                                                               |
-| config.upstreams.anthropicURL     | string | `"https://api.anthropic.com"` | Anthropic upstream URL                                                                                                                    |
-| config.upstreams.openaiURL        | string | `"https://api.openai.com"`    | OpenAI upstream URL                                                                                                                       |
-| config.signature.label            | string | `"sig"`                       | RFC 9421 signature label; must match the label Viper signs with                                                                           |
-| config.signature.defaultSigMaxAge | string | `"60s"`                       | Default signature max age                                                                                                                 |
-| config.signature.defaultClockSkew | string | `"120s"`                      | Default clock skew allowance                                                                                                              |
-| config.projectContext.mode        | string | `"disabled"`                  | `disabled`, `observe`, or `enforce`; requires config.plugins.enabled unless `disabled`                                                    |
+| Key                                | Type   | Default                                       | Description                                                                                                                               |
+| ---------------------------------- | ------ | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| config.listenAddr                  | string | `":10000"`                                    | Listen address                                                                                                                            |
+| config.metricsListenAddr           | string | `":10001"`                                    | Metrics listen address, passed as `-metrics-listen` and exposed as the container port `metrics`; its port must differ from `service.port` |
+| config.deploymentEnvironment       | string | `""`                                          | Reported on audit events and used by gateway runtime policy                                                                               |
+| config.upstreams.anthropicURL      | string | `"https://api.anthropic.com"`                 | Anthropic upstream URL                                                                                                                    |
+| config.upstreams.openaiURL         | string | `"https://api.openai.com"`                    | OpenAI upstream URL                                                                                                                       |
+| config.upstreams.chatgptBackendURL | string | `"https://chatgpt.com/backend-api"`           | ChatGPT backend upstream URL                                                                                                              |
+| config.upstreams.geminiURL         | string | `"https://generativelanguage.googleapis.com"` | Gemini upstream URL                                                                                                                       |
+| config.upstreams.vertexAIURL       | string | `"https://aiplatform.googleapis.com"`         | Vertex AI upstream URL                                                                                                                    |
+| config.upstreams.approvedRanges    | list   | `[]`                                          | Private CIDR ranges or addresses where model catalog deployments may be reached; passed as `-approved-upstream-range`                     |
+| config.maxRequestBodyBytes         | int    | `null`                                        | Most bytes accepted per inbound request body (`null` leaves the gateway default, 32 MiB)                                                  |
+| config.signature.label             | string | `"sig"`                                       | RFC 9421 signature label; must match the label Viper signs with                                                                           |
+| config.signature.defaultSigMaxAge  | string | `"60s"`                                       | Default signature max age                                                                                                                 |
+| config.signature.defaultClockSkew  | string | `"120s"`                                      | Default clock skew allowance                                                                                                              |
+| config.projectContext.mode         | string | `"disabled"`                                  | `disabled`, `observe`, or `enforce`; requires config.plugins.enabled unless `disabled`                                                    |
 
 #### Agent Registration Configuration
 
@@ -411,7 +416,8 @@ All config values support global fallbacks when deployed via umbrella chart.
 | ------------------------------- | ------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | config.registration.enabled     | bool   | `false`           | Enable token registration; reads the registration token secret from secrets.controlPlane and the seed from secrets.llmGateway |
 | config.registration.tokenIssuer | string | `"control-plane"` | Must match the Control Plane's config.auth.registrationTokenIssuer                                                            |
-| config.authServiceBaseURL       | string | `""`              | Auth Service URL for API-key enrollment; empty disables it                                                                    |
+| config.registration.apiKeys     | bool   | `true`            | Accept Auth Service API keys with Register Agents; false accepts only registration tokens                                     |
+| config.authServiceBaseURL       | string | `""`              | Auth Service URL for API-key enrollment (`http://<release>-auth-service:8080`)                                                |
 
 #### Audit Configuration
 
@@ -629,6 +635,8 @@ kubectl create secret generic platform-llm-gateway \
   --namespace guardian
 ```
 
+With `config.registration.enabled`, the gateway also lets agents enroll with an Auth Service API key that has the **Register Agents** scope. It checks the key with the Auth Service at `config.authServiceBaseURL`, which defaults to `http://<release>-auth-service:8080`; set it when the Auth Service runs in another release. This path checks the key's scope, its owner's Register Agents permission and organization, but not the Control Plane's `config.auth.allowedEmailDomains`. If you rely on that list to limit who registers agents, set `config.registration.apiKeys: false` to accept only registration tokens.
+
 Plugin secrets resolve from the Control Plane's encrypted store, from environment variables, or both, in `config.plugins.secrets.resolutionOrder` order. The store uses the Control Plane's plugin secrets key:
 
 ```yaml
@@ -660,6 +668,15 @@ llm-gateway:
   extraEnvVars:
     - name: LLM_GATEWAY_KEYLESS_ROUTING_ENABLED
       value: "false"
+```
+
+The gateway reaches a model catalog deployment at a private address, such as a model server in the cluster, only when `config.upstreams.approvedRanges` lists a range or address that covers it:
+
+```yaml
+llm-gateway:
+  config:
+    upstreams:
+      approvedRanges: ["10.0.0.0/8"]
 ```
 
 A deployment that keeps failing with a provider key is routed around for a while, for requests that would send it that key, by every replica. By default, 3 answers of `408`, `429`, `500`, `502`, `503`, `504` or `529` within 60 seconds cool a deployment down for that key for 60 seconds, or longer if a `429`'s `Retry-After` asks for it, up to 5 minutes. The gateway keeps cooldowns in its registry database (migrations 0071 and 0072; 0071 needs PostgreSQL 13 or later). To change the two numbers:
@@ -727,6 +744,14 @@ see [Prometheus metrics](docs/prometheus-metrics.md).
   buffer in memory (tune with `config.audit.bufferMaxRows` and
   `config.audit.bufferMaxBytes`), and `request.end` plugin work queues in
   Postgres (`config.plugins.endQueueMaxBytes` remains supported).
+- **API-key enrollment on by default.** With `config.registration.enabled`,
+  the gateway now accepts Auth Service API keys that have the Register Agents
+  scope, checked at `http://<release>-auth-service:8080` unless
+  `config.authServiceBaseURL` says otherwise. Before, an empty
+  `config.authServiceBaseURL` left API-key enrollment off. The gateway does not
+  apply the Control Plane's `config.auth.allowedEmailDomains` to these keys, so
+  if you set that list, set `config.registration.apiKeys: false` to keep
+  accepting only registration tokens.
 - **Probe defaults moved to the `metrics` port.** `readinessProbe` now checks
   `/ready` on `metrics` and `livenessProbe` checks `/health` on `metrics`. This
   chart requires Agent Gateway 1.4.0 or an image built from `main` at or after

@@ -105,6 +105,17 @@ spec:
             - "integrity-service"
           args:
             - "start"
+          {{- if or .Values.extraEnvVarsSecret .Values.extraEnvVarsConfigMap }}
+          envFrom:
+            {{- if .Values.extraEnvVarsSecret }}
+            - secretRef:
+                name: {{ .Values.extraEnvVarsSecret }}
+            {{- end }}
+            {{- if .Values.extraEnvVarsConfigMap }}
+            - configMapRef:
+                name: {{ .Values.extraEnvVarsConfigMap }}
+            {{- end }}
+          {{- end }}
           env:
             # ========================================================================
             # Application Configuration
@@ -151,12 +162,12 @@ spec:
             # ========================================================================
             # Storage Configuration
             # ========================================================================
-            {{- $storageProvider := .Values.config.integrityAppBlobStoreType }}
-
-            {{- if $storageProvider }}
+            {{- $storageProvider := .Values.config.integrityAppBlobStoreType | default "" }}
+            {{- if not (has $storageProvider (list "aws_s3" "azure_blob" "gcs" "local_fs")) }}
+            {{- fail (printf "config.integrityAppBlobStoreType must be aws_s3, azure_blob, gcs or local_fs, got %q" $storageProvider) }}
+            {{- end }}
             - name: INTEGRITY_APP__blob_store__type
               value: {{ $storageProvider | quote }}
-            {{- end }}
 
             {{- if eq $storageProvider "local_fs" }}
 
@@ -249,6 +260,12 @@ spec:
                   name: {{ ((.Values.secrets).relay).name | default (((.Values.global).secrets).relay).secretName | default "platform-relay" | quote }}
                   key: {{ ((((.Values.global).secrets).relay).keys).secret | default "relay-secret" | quote }}
                   optional: true
+            {{- with .Values.extraEnvVars }}
+            # ========================================================================
+            # Extra Environment Variables
+            # ========================================================================
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
 
           ports:
             - name: http

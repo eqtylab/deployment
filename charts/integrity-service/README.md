@@ -391,6 +391,14 @@ All config values support global fallbacks when deployed via umbrella chart.
 | config.integrityAppAuthType | string | `"auth_service"` | Authentication type                                                          |
 | config.integrityAppAuthUrl  | string | `""`             | Auth Service URL (auto-generated as http://{Release.Name}-auth-service:8080) |
 
+### Extra Environment Variables
+
+| Key                   | Type   | Default | Description                                                                                                                                                            |
+| --------------------- | ------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| extraEnvVars          | list   | `[]`    | Extra environment variables, set after the chart's own; for settings the chart has no value for, such as `RUST_LOG`, `BLOB_STORE_FETCH_CONCURRENCY_LIMIT` and `OTEL_*` |
+| extraEnvVarsSecret    | string | `""`    | Secret whose keys become environment variables                                                                                                                         |
+| extraEnvVarsConfigMap | string | `""`    | ConfigMap whose keys become environment variables                                                                                                                      |
+
 ## Configuration Inheritance
 
 When deployed via the umbrella chart, configuration follows this precedence (highest to lowest):
