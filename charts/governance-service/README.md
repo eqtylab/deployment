@@ -252,6 +252,8 @@ When deployed via the umbrella chart, these global values are automatically used
 | global.secrets.authService.secretName        | string | Auth Service API key secret name (standalone default `platform-auth-service`)      |
 | global.secrets.skillScanner.secretName       | string | Skill Scanner token secret name (standalone default `platform-skill-scanner`)      |
 | global.secrets.skillScanner.keys.token       | string | Key of the Skill Scanner token (default `token`)                                   |
+| global.secrets.virusTotal.secretName         | string | VirusTotal API key secret name (standalone default `platform-virustotal`)          |
+| global.secrets.virusTotal.keys.apiKey        | string | Key of the VirusTotal API key (default `api-key`)                                  |
 | global.secrets.imageRegistry.secretName      | string | Image registry credentials secret name                                             |
 | global.secrets.relay.secretName              | string | Relay secret Secret name (standalone default `platform-relay`, key `relay-secret`) |
 
@@ -548,6 +550,17 @@ With `config.skillScanner.enabled`, the chart sets `SKILL_SCANNER_URL` and mount
 | config.skillScanner.enabled | bool   | `false` | Call Skill Scanner (`true` in the umbrella chart)                                   |
 | config.skillScanner.url     | string | `""`    | Skill Scanner URL (auto-generated as http://{Release.Name}-eqty-skill-scanner:8080) |
 | secrets.skillScanner.name   | string | `""`    | Token Secret name (auto-configured from global.secrets.skillScanner.secretName)     |
+
+#### VirusTotal
+
+With `config.virusTotal.enabled`, the chart mounts the VirusTotal API key read-only at `VIRUSTOTAL_API_KEY_FILE`, and Governance Service runs its advisory VirusTotal worker. Without it no worker runs. The worker sends file hashes to VirusTotal and uploads files VirusTotal doesn't already know, only from skills whose publisher allowed scanner uploads. VirusTotal shares submitted files with its partners. Governance Service re-reads the key when the Secret changes, so rotating it needs no restart.
+
+The worker needs outbound HTTPS to `www.virustotal.com`; leave it off in airgapped installs. Requires Integrity Service and Governance Service from a Guardian Platform release later than v1.3.0; an older Integrity Service rejects VirusTotal's scans, and those scans are never retried.
+
+| Key                       | Type   | Default | Description                                                                     |
+| ------------------------- | ------ | ------- | ------------------------------------------------------------------------------- |
+| config.virusTotal.enabled | bool   | `false` | Mount the API key and set `VIRUSTOTAL_API_KEY_FILE`                             |
+| secrets.virusTotal.name   | string | `""`    | API key Secret name (auto-configured from global.secrets.virusTotal.secretName) |
 
 #### Worker Service Account Configuration
 

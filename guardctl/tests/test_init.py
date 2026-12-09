@@ -358,6 +358,58 @@ class InteractiveTests(unittest.TestCase):
         self.assertIn("-n guardian --create-namespace --wait", output)
         self.assertIn("not published to Cloudsmith", output)
 
+    def test_virustotal_defaults_to_off_and_can_be_turned_on(self):
+        for answers, expected in (({}, False), ({"VirusTotal": "yes"}, True)):
+            with self.subTest(answers=answers):
+                config, asked = interactive(
+                    {
+                        "[bold]Domain": "guardian.example.com",
+                        "GCP Project ID": "guardian-prod",
+                        **answers,
+                    }
+                )
+                self.assertIs(config.virustotal_enabled, expected)
+                (prompt,) = [kw for p, kw in asked if "VirusTotal" in p]
+                self.assertEqual(prompt["default"], "no")
+
+    def test_virustotal_prompt_discloses_uploads_and_partner_sharing(self):
+        ask, _ = fake_prompts(
+            {"[bold]Domain": "guardian.example.com", "GCP Project ID": "guardian-prod"}
+        )
+        with mock.patch(
+            "guardctl.cli.prompts.Prompt.ask", side_effect=ask
+        ), console.capture() as capture:
+            collect_interactive_config(
+                "gcp", None, "staging", "keycloak", "bundled", "cloudsmith"
+            )
+        disclosure = " ".join(capture.get().split())
+        self.assertIn("sends file hashes to VirusTotal", disclosure)
+        self.assertIn("uploads files it doesn't already know", disclosure)
+        self.assertIn("shares submitted files with its partners", disclosure)
+
+    def test_non_interactive_init_leaves_virustotal_off(self):
+        with tempfile.TemporaryDirectory() as out:
+            result = init(out, "--no-interactive")
+            self.assertEqual(result.exit_code, 0, result.output)
+            for name in ("values-staging.yaml", "secrets-staging.yaml"):
+                self.assertNotIn("virusTotal", (Path(out) / name).read_text())
+
+    def test_summary_shows_virustotal(self):
+        for enabled, label in ((True, "on"), (False, "off")):
+            with self.subTest(enabled=enabled):
+                config = PlatformConfig(
+                    cloud_provider=CloudProvider.GCP,
+                    domain="guardian.example.com",
+                    environment="staging",
+                    auth_provider=AuthProvider.KEYCLOAK,
+                    virustotal_enabled=enabled,
+                )
+                with console.capture() as capture:
+                    show_config_summary(config)
+                self.assertRegex(
+                    capture.get(), rf"VirusTotal Skill Scanning +│ {label}"
+                )
+
     def test_summary_labels_a_custom_registry(self):
         config = PlatformConfig(
             cloud_provider=CloudProvider.GCP,

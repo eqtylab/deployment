@@ -351,6 +351,11 @@ entra:
 #   --from-literal=token="$(openssl rand -hex 32)" \
 #   --namespace guardian
 #
+# # VirusTotal API key (only with governance-service.config.virusTotal.enabled)
+# kubectl create secret generic platform-virustotal \
+#   --from-literal=api-key=YOUR_VIRUSTOTAL_API_KEY \
+#   --namespace guardian
+#
 # # Image Pull Secret Credentials
 # kubectl create secret docker-registry platform-image-pull-secret \
 #   --docker-server=docker.cloudsmith.io \

@@ -269,6 +269,27 @@ global:
         # @default -- `""` (REQUIRED if create=true and eqty-skill-scanner is enabled, at least 16 characters, generate with: openssl rand -hex 32)
         token: ""
 
+    # -- VirusTotal API Key
+    # @default -- See values below
+    # Used by: governance-service when config.virusTotal.enabled
+    # Governance re-reads the key file when the Secret changes; no restart needed
+    virusTotal:
+      # -- Secret Name
+      # @default -- `platform-virustotal`
+      secretName: "platform-virustotal"
+      # -- Secret Keys
+      # @default -- See values below
+      # Key names to read from the Secret
+      keys:
+        apiKey: "api-key"
+      # -- Secret Values
+      # @default -- See values below
+      # Only used if create=true
+      values:
+        # -- VirusTotal API Key
+        # @default -- `""` (REQUIRED if create=true and governance-service.config.virusTotal.enabled; from your VirusTotal account)
+        apiKey: ""
+
     # -- Relay Secret
     # @default -- See values below
     # Used by: auth-service, governance-service, control-plane, llm-gateway,
@@ -3271,6 +3292,14 @@ governance-service:
       # @default -- `""` (auto-configured from global.secrets.skillScanner.secretName)
       name: ""
 
+    # -- VirusTotal Secret
+    # @default -- See values below
+    # VirusTotal API key; only used when config.virusTotal.enabled
+    virusTotal:
+      # -- Secret Name
+      # @default -- `""` (auto-configured from global.secrets.virusTotal.secretName)
+      name: ""
+
     # -- Relay Secret
     # @default -- See values below
     # Optional: without it, Auth Service checks each connection's address
@@ -3521,6 +3550,16 @@ governance-service:
       # -- Skill Scanner URL
       # @default -- `""` (auto-generated: "http://{Release.Name}-eqty-skill-scanner:8080")
       url: ""
+
+    # -- VirusTotal Configuration
+    # @default -- See values below
+    # Sets VIRUSTOTAL_API_KEY_FILE; without it no VirusTotal worker runs
+    virusTotal:
+      # -- Enable VirusTotal advisory skill scanning
+      # @default -- `false`
+      # Needs outbound HTTPS to www.virustotal.com; leave off in airgapped installs
+      # Sends file hashes to VirusTotal; uploads unknown files, shared with its partners
+      enabled: false
 
     # ---------------------------------------------------------------------------
     # Service Account Configuration

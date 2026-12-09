@@ -23,6 +23,8 @@ def generate_governance_service_section(config: PlatformConfig) -> dict[str, Any
         # Must match eqty-skill-scanner.enabled; the umbrella fails the render otherwise
         "skillScanner": {"enabled": True},
     }
+    if config.virustotal_enabled:
+        section["config"]["virusTotal"] = {"enabled": True}
 
     # Provider-specific storage config
     if config.cloud_provider == CloudProvider.AWS:

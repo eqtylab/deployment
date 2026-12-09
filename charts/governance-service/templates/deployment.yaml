@@ -385,6 +385,10 @@ spec:
           - name: SKILL_SCANNER_TOKEN_FILE
             value: /run/secrets/skill-scanner/token
           {{- end }}
+          {{- if .Values.config.virusTotal.enabled }}
+          - name: VIRUSTOTAL_API_KEY_FILE
+            value: /run/secrets/virustotal/api-key
+          {{- end }}
 
           {{- if .Values.config.serviceAccount.enabled }}
 
@@ -440,6 +444,11 @@ spec:
               mountPath: /run/secrets/skill-scanner
               readOnly: true
             {{- end }}
+            {{- if .Values.config.virusTotal.enabled }}
+            - name: virustotal-api-key
+              mountPath: /run/secrets/virustotal
+              readOnly: true
+            {{- end }}
             {{- if or $pgSslRootCert.secretName $pgSslRootCert.configMapName }}
             - name: postgres-ca
               mountPath: /etc/ssl/postgres
@@ -488,6 +497,14 @@ spec:
             items:
               - key: {{ ((((.Values.global).secrets).skillScanner).keys).token | default "token" | quote }}
                 path: token
+        {{- end }}
+        {{- if .Values.config.virusTotal.enabled }}
+        - name: virustotal-api-key
+          secret:
+            secretName: {{ required "secrets.virusTotal.name (or global.secrets.virusTotal.secretName) is required when config.virusTotal.enabled is true" (.Values.secrets.virusTotal.name | default (((.Values.global).secrets).virusTotal).secretName) | quote }}
+            items:
+              - key: {{ ((((.Values.global).secrets).virusTotal).keys).apiKey | default "api-key" | quote }}
+                path: api-key
         {{- end }}
         {{- if $pgSslRootCert.secretName }}
         - name: postgres-ca

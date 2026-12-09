@@ -104,7 +104,8 @@ The interactive wizard walks you through:
 4. **Cloud provider** — AWS, Azure, or GCP. AWS also asks for the region and whether S3 uses an IAM role (IRSA) or static keys; with AWS KMS on AWS, step 5 asks the same for KMS
 5. **Key management** — AWS KMS, Azure Key Vault, or GCP KMS for DID keys (defaults to the cloud provider's service), with its settings. The Key Vault URL and GCP project ID have no default
 6. **Auth provider** — Auth0, Microsoft Entra ID, or Keycloak, with its settings. The Auth0 domain has no default
-7. **Image registry** — container registry host (with an optional port), image prefix for a custom registry, and credentials
+7. **Skill scanning** — whether Governance Service also scans skills with VirusTotal (default no). It needs your own VirusTotal API key and outbound HTTPS to `www.virustotal.com`, so leave it off in airgapped installs. Governance Service sends file hashes to VirusTotal and uploads files VirusTotal doesn't already know, only from skills whose publisher allowed scanner uploads, and VirusTotal shares submitted files with its partners. Non-interactive mode leaves it off
+8. **Image registry** — container registry host (with an optional port), image prefix for a custom registry, and credentials
 
 Generated files:
 
@@ -154,7 +155,7 @@ Configures all platform services based on your selections. Values the charts req
 - **control-plane** — Control Plane (`enabled: false` by default, plus image overrides for GitHub output; its hostname, TLS, and plugin storage are not prompted for)
 - **eqty-pdfgen** — cluster-internal manifest PDF rendering service (`enabled: true` by default; no ingress)
 - **eqty-skill-scanner** — cluster-internal Skill Scanner that Governance Service calls to scan uploaded skills (`enabled: true`, two replicas; no ingress)
-- **governance-service** — storage provider, cloud-specific config, ingress, and `config.skillScanner.enabled: true` to match `eqty-skill-scanner`
+- **governance-service** — storage provider, cloud-specific config, ingress, and `config.skillScanner.enabled: true` to match `eqty-skill-scanner`. Also `config.virusTotal.enabled: true` when you chose VirusTotal scanning
 - **guardian** — Guardian: frontend auth config, feature flags, ingress
 - **integrity-service** — blob storage config, ingress
 - **llm-gateway** — LLM Gateway (`enabled: false` by default, plus image overrides for GitHub output; its hostname, TLS, and plugin storage are not prompted for)
@@ -193,6 +194,7 @@ Only includes secrets relevant to your configuration:
 - **Control Plane** — registration token secret (only consumed when `control-plane` auth or `llm-gateway` registration is enabled)
 - **LLM Gateway** — credential signer seed (only consumed when `llm-gateway` registration is enabled)
 - **Skill Scanner** — bearer token (64 hex characters) shared by Skill Scanner and Governance Service in the `platform-skill-scanner` Secret
+- **VirusTotal** — only when you chose VirusTotal scanning: your API key for the `platform-virustotal` Secret, marked `REQUIRED`. Requires Integrity Service and Governance Service from a Guardian Platform release later than v1.3.0; an older Integrity Service rejects VirusTotal's scans, and those scans are never retried
 - **Auth provider** — Auth0 _or_ Entra _or_ Keycloak secrets (not all three); Entra and Keycloak include a generated token signing key
 - **Storage** — AWS S3 _or_ Azure Blob _or_ GCS credentials (S3 credentials are omitted when using IAM role / IRSA access)
 - **Image registry** — pull secret for container images (the GitHub username is marked `REQUIRED`)

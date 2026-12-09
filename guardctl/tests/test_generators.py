@@ -150,6 +150,31 @@ class ValuesTests(unittest.TestCase):
                         scanner["image"], {"tag": "latest", "pullPolicy": "Always"}
                     )
 
+    def test_virustotal_is_off_unless_asked_for(self):
+        default = generate_values(config())
+        self.assertNotIn("virusTotal", default)
+        self.assertEqual(default, generate_values(config(virustotal_enabled=False)))
+        self.assertNotIn("virusTotal", generate_secrets(config()))
+
+    def test_virustotal_enables_governance_and_asks_for_the_key(self):
+        c = config(virustotal_enabled=True)
+        values = yaml.safe_load(generate_values(c))
+        self.assertEqual(
+            values["governance-service"]["config"]["virusTotal"], {"enabled": True}
+        )
+        output = generate_secrets(c)
+        self.assertIn("apiKey: ''  # REQUIRED: VirusTotal API key", output)
+        self.assertEqual(
+            yaml.safe_load(output)["global"]["secrets"]["virusTotal"],
+            {"secretName": "platform-virustotal", "values": {"apiKey": ""}},
+        )
+
+    def test_virustotal_leaves_the_rest_of_the_values_alone(self):
+        off = yaml.safe_load(generate_values(config()))
+        on = yaml.safe_load(generate_values(config(virustotal_enabled=True)))
+        del on["governance-service"]["config"]["virusTotal"]
+        self.assertEqual(off, on)
+
     def test_governance_log_level_uses_the_chart_default(self):
         values = yaml.safe_load(generate_values(config()))
         self.assertNotIn("logLevel", values["governance-service"]["config"])

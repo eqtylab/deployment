@@ -40,6 +40,9 @@ def show_config_summary(config: PlatformConfig) -> None:
     table.add_row("Auth Provider", config.auth_provider.value)
     table.add_row("Storage Provider", config.storage_provider)
     table.add_row("Database Mode", config.database_mode.value)
+    table.add_row(
+        "VirusTotal Skill Scanning", "on" if config.virustotal_enabled else "off"
+    )
 
     table.add_row("Key Management", config.key_management_provider.value)
     if config.key_management_provider == KeyManagementProvider.AWS_KMS:

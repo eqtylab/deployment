@@ -204,6 +204,14 @@ def _generate_secrets_section(config: PlatformConfig) -> dict[str, Any]:
             },
         }
 
+    if config.virustotal_enabled:
+        secrets["virusTotal"] = {
+            "secretName": "platform-virustotal",
+            "values": {
+                "apiKey": required("VirusTotal API key"),
+            },
+        }
+
     # Governance worker (always required)
     secrets["governanceWorker"] = {
         "secretName": "platform-governance-worker",

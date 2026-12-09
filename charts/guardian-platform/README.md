@@ -799,6 +799,7 @@ Centralized secret configuration for all platform components:
 | global.secrets.controlPlane.secretName                  | string | `"platform-control-plane"`     | Control Plane registration token secret name                                                                                                                                               |
 | global.secrets.llmGateway.secretName                    | string | `"platform-llm-gateway"`       | LLM Gateway credential signer seed and plugin secret environment variables secret name                                                                                                     |
 | global.secrets.skillScanner.secretName                  | string | `"platform-skill-scanner"`     | Bearer token Governance Service sends to Skill Scanner (key `token`, at least 16 characters)                                                                                               |
+| global.secrets.virusTotal.secretName                    | string | `"platform-virustotal"`        | VirusTotal API key (key `api-key`) Governance Service reads with `governance-service.config.virusTotal.enabled`; see [VirusTotal](#virustotal)                                             |
 | global.secrets.relay.secretName                         | string | `"platform-relay"`             | Optional relay secret (key `relay-secret`, at least 32 characters) the services and the bundled HAProxy controller send with forwarded client addresses; see [Relay secret](#relay-secret) |
 | global.secrets.auth.provider                            | string | `"auth0"`                      | Auth provider (auth0, entra, or keycloak)                                                                                                                                                  |
 | global.secrets.auth.auth0.secretName                    | string | `"platform-auth0"`             | Auth0 credentials secret name                                                                                                                                                              |
@@ -907,6 +908,38 @@ fails the render when `eqty-skill-scanner.enabled` and
 the token from different Secrets. Its only outbound call is the dependency
 lookup to `api.osv.dev`; where that is blocked, scans finish incomplete and
 dependency versions go to review as `unknown`.
+
+#### VirusTotal
+
+Governance Service can also scan skills with VirusTotal, an advisory scanner
+that informs reviewers and never blocks approval. It is off by default.
+
+| Key                                          | Type   | Default | Description                                                                                     |
+| -------------------------------------------- | ------ | ------- | ----------------------------------------------------------------------------------------------- |
+| governance-service.config.virusTotal.enabled | bool   | `false` | Mount the API key at `VIRUSTOTAL_API_KEY_FILE`; no VirusTotal worker without it                 |
+| global.secrets.virusTotal.values.apiKey      | string | `""`    | VirusTotal API key (**required** with `global.secrets.create` and the toggle on)                |
+| governance-service.secrets.virusTotal.name   | string | `""`    | Read a pre-created Secret instead (auto-configured from `global.secrets.virusTotal.secretName`) |
+
+With `global.secrets.create: true`, the chart creates the `platform-virustotal`
+Secret from `global.secrets.virusTotal.values.apiKey` and fails the render when
+the key is empty. Otherwise create the Secret yourself, with the key under
+`api-key`:
+
+```bash
+kubectl -n guardian create secret generic platform-virustotal \
+  --from-literal=api-key=<virustotal-api-key>
+```
+
+Governance Service re-reads the key when the Secret changes, so the key is not
+in its `checksum/platform-secrets` annotation and rotating it needs no restart.
+The worker needs outbound HTTPS to `www.virustotal.com`; leave it off in
+airgapped installs. Requires Integrity Service and Governance Service from a
+Guardian Platform release later than v1.3.0; an older Integrity Service rejects
+VirusTotal's scans, and those scans are never retried.
+
+The worker sends file hashes to VirusTotal and uploads files VirusTotal doesn't
+already know, only from skills whose publisher allowed scanner uploads.
+VirusTotal shares submitted files with its partners.
 
 ### Governance Service Configuration
 

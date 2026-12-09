@@ -75,6 +75,9 @@ class PlatformConfig:
     # instance profile) instead of static access keys, and skip the platform-aws-kms secret
     aws_kms_use_iam_role: bool = False
 
+    # Advisory VirusTotal skill scanning; the operator supplies the API key
+    virustotal_enabled: bool = False
+
     # Optional overrides
     release_name: str = "guardian-platform"
     namespace: str = "guardian"

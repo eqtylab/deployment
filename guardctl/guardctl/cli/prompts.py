@@ -318,6 +318,22 @@ def collect_interactive_config(
             )
         config.keycloak_realm = keycloak_realm
 
+    # --- Skill scanning ---
+    console.print()
+    console.print("[bold]Skill Scanning:[/bold]")
+    console.print(
+        "  [dim]VirusTotal scanning sends file hashes to VirusTotal and uploads files it "
+        "doesn't already know, only from skills whose publisher allowed scanner uploads. "
+        "VirusTotal shares submitted files with its partners.[/dim]"
+    )
+    virustotal_choice = Prompt.ask(
+        "  Also scan skills with VirusTotal? Needs your VirusTotal API key and "
+        "outbound HTTPS to www.virustotal.com",
+        choices=["yes", "no"],
+        default="no",
+    )
+    config.virustotal_enabled = virustotal_choice == "yes"
+
     # --- Image registry ---
     configure_artifacts(config, artifact_source)
     console.print()

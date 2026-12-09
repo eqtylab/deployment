@@ -62,6 +62,12 @@ global:
       # -- Secret Name
       # @default -- `platform-skill-scanner`
       secretName: "platform-skill-scanner"
+    # -- VirusTotal API Key
+    # @default -- See values below
+    virusTotal:
+      # -- Secret Name
+      # @default -- `platform-virustotal`
+      secretName: "platform-virustotal"
     # -- Database Credentials
     # @default -- See values below
     database:
@@ -454,6 +460,14 @@ secrets:
     # @default -- `""` (auto-configured from global.secrets.skillScanner.secretName)
     name: ""
 
+  # -- VirusTotal Secret
+  # @default -- See values below
+  # VirusTotal API key; only used when config.virusTotal.enabled
+  virusTotal:
+    # -- Secret Name
+    # @default -- `""` (auto-configured from global.secrets.virusTotal.secretName)
+    name: ""
+
   # -- Relay Secret
   # @default -- See values below
   # Optional: without it, Auth Service checks each connection's address
@@ -704,6 +718,16 @@ config:
     # -- Skill Scanner URL
     # @default -- `""` (auto-generated: "http://{Release.Name}-eqty-skill-scanner:8080")
     url: ""
+
+  # -- VirusTotal Configuration
+  # @default -- See values below
+  # Sets VIRUSTOTAL_API_KEY_FILE; without it no VirusTotal worker runs
+  virusTotal:
+    # -- Enable VirusTotal advisory skill scanning
+    # @default -- `false`
+    # Needs outbound HTTPS to www.virustotal.com; leave off in airgapped installs
+    # Sends file hashes to VirusTotal; uploads unknown files, shared with its partners
+    enabled: false
 
   # ---------------------------------------------------------------------------
   # Service Account Configuration
