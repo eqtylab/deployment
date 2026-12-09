@@ -19,9 +19,9 @@ spec:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
         {{- if $platformSecrets.create }}
         {{- if .Values.config.skillScanner.enabled }}
-        checksum/platform-secrets: {{ pick $platformSecrets "auth" "authService" "database" "storage" "skillScanner" | toJson | sha256sum }}
+        checksum/platform-secrets: {{ pick $platformSecrets "auth" "authService" "database" "storage" "skillScanner" "relay" | toJson | sha256sum }}
         {{- else }}
-        checksum/platform-secrets: {{ pick $platformSecrets "auth" "authService" "database" "storage" | toJson | sha256sum }}
+        checksum/platform-secrets: {{ pick $platformSecrets "auth" "authService" "database" "storage" "relay" | toJson | sha256sum }}
         {{- end }}
         {{- end }}
         {{- with .Values.podAnnotations }}
@@ -358,6 +358,12 @@ spec:
             value: {{ .Values.config.integrityServiceUrl | default (printf "http://%s-integrity-service:3050" .Release.Name) | quote }}
           - name: AUTH_SERVICE_URL
             value: {{ .Values.config.authServiceUrl | default (printf "http://%s-auth-service:8080" .Release.Name) | quote }}
+          - name: RELAY_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: {{ ((.Values.secrets).relay).name | default (((.Values.global).secrets).relay).secretName | default "platform-relay" | quote }}
+                key: {{ ((((.Values.global).secrets).relay).keys).secret | default "relay-secret" | quote }}
+                optional: true
           - name: PDFGEN_SERVICE_URL
             value: {{ .Values.config.pdfgenServiceUrl | default (printf "http://%s-eqty-pdfgen:8080" .Release.Name) | quote }}
           {{- with .Values.config.controlPlaneUrl }}

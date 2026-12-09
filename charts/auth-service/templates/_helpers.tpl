@@ -117,6 +117,57 @@ settings at render time.
 {{- fail "global.secrets.auth.entra.values.tokenExchangePrivateKey (or config.tokenExchange.privateKey) is required when tokenExchange is enabled, idp provider is entra and global.secrets.create is true" -}}
 {{- end -}}
 {{- end -}}
+{{- $trustedProxies := .Values.config.trustedProxyCIDRs -}}
+{{- if not (or (kindIs "invalid" $trustedProxies) (kindIs "string" $trustedProxies)) -}}
+{{- fail "config.trustedProxyCIDRs must be one comma-separated string, such as \"192.168.0.0/18\"" -}}
+{{- end -}}
+{{- $trustedProxies = $trustedProxies | default "" -}}
+{{- range $entry := splitList "," $trustedProxies -}}
+{{- $entry = trim $entry -}}
+{{- if and (include "auth-service.isAddressOrCIDR" $entry) (hasSuffix "/0" $entry) -}}
+{{- fail (printf "config.trustedProxyCIDRs entry %q trusts every address" $entry) -}}
+{{- end -}}
+{{- if and $entry (not (include "auth-service.isAddressOrCIDR" $entry)) -}}
+{{- fail (printf "config.trustedProxyCIDRs entry %q is not an IPv4 or IPv6 CIDR or address" $entry) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+"true" when the string is an IPv4 or IPv6 address or CIDR that Auth Service's
+TRUSTED_PROXY_CIDRS parser accepts, except an address with an IPv6 zone.
+*/}}
+{{- define "auth-service.isAddressOrCIDR" -}}
+{{- $octet := `(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])` -}}
+{{- $ipv4 := printf `%s(\.%s){3}` $octet $octet -}}
+{{- $parts := splitList "/" . -}}
+{{- $addr := first $parts -}}
+{{- $bits := "" -}}
+{{- if eq (len $parts) 2 -}}
+{{- $bits = last $parts -}}
+{{- else if gt (len $parts) 2 -}}
+{{- $addr = "" -}}
+{{- end -}}
+{{- if regexMatch (printf "^%s$" $ipv4) $addr -}}
+{{- if or (eq (len $parts) 1) (regexMatch `^(3[0-2]|[12]?[0-9])$` $bits) -}}true{{- end -}}
+{{- else if and (contains ":" $addr) (or (eq (len $parts) 1) (regexMatch `^(12[0-8]|1[01][0-9]|[1-9]?[0-9])$` $bits)) -}}
+{{- /* A trailing dotted IPv4 counts as two groups */ -}}
+{{- $addr = regexReplaceAll (printf ":%s$" $ipv4) $addr ":0:0" -}}
+{{- $halves := splitList "::" $addr -}}
+{{- $groups := list -}}
+{{- range $halves -}}
+{{- if . -}}
+{{- $groups = concat $groups (splitList ":" .) -}}
+{{- end -}}
+{{- end -}}
+{{- $valid := true -}}
+{{- range $groups -}}
+{{- if not (regexMatch `^[0-9A-Fa-f]{1,4}$` .) -}}
+{{- $valid = false -}}
+{{- end -}}
+{{- end -}}
+{{- if and $valid (or (and (eq (len $halves) 1) (eq (len $groups) 8)) (and (eq (len $halves) 2) (lt (len $groups) 8))) -}}true{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

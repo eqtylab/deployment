@@ -57,6 +57,12 @@ global:
         # -- Secret Name
         # @default -- `platform-gcs`
         secretName: "platform-gcs"
+    # -- Relay Secret
+    # @default -- See values below
+    relay:
+      # -- Secret Name
+      # @default -- `platform-relay`
+      secretName: "platform-relay"
 
 # -- Replica Count
 # @default -- `2`
@@ -165,6 +171,8 @@ ingress:
   className: ""
   # -- Ingress Annotations
   # @default -- `{}`
+  # A haproxy.org/request-set-header annotation here must not name
+  # X-Relay-Secret, which the HAProxy controller sets
   annotations: {}
     # cert-manager.io/issuer: "letsencrypt-prod"
     # haproxy.org/path-rewrite: '^/integrityService/?(.*) /\1'
@@ -498,3 +506,11 @@ secrets:
       # -- Secret Name
       # @default -- `""` (auto-configured from global.secrets.storage.gcs.secretName)
       name: ""
+
+  # -- Relay Secret
+  # @default -- See values below
+  # Optional: without it, Auth Service checks each connection's address
+  relay:
+    # -- Secret Name
+    # @default -- `""` (auto-configured from global.secrets.relay.secretName)
+    name: ""

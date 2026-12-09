@@ -19,9 +19,15 @@ spec:
         {{- with .Values.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- with .Values.podAnnotations }}
+      {{- $platformSecrets := ((.Values.global).secrets) | default dict }}
+      {{- if or .Values.podAnnotations $platformSecrets.create }}
       annotations:
+        {{- if $platformSecrets.create }}
+        checksum/platform-secrets: {{ pick $platformSecrets "relay" | toJson | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- end }}
     spec:
       {{- if and .Values.global (((.Values.global).secrets).imageRegistry).secretName }}
@@ -79,6 +85,12 @@ spec:
               value: {{ include "eqty-pdfgen.signingUrl" . | quote }}
             - name: EQTY_SIGNING_BOUND
               value: {{ ternary "1" "0" (.Values.config.signingBound | default false) | quote }}
+            - name: EQTY_RELAY_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ ((.Values.secrets).relay).name | default (((.Values.global).secrets).relay).secretName | default "platform-relay" | quote }}
+                  key: {{ ((((.Values.global).secrets).relay).keys).secret | default "relay-secret" | quote }}
+                  optional: true
             {{- with .Values.extraEnvVars }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

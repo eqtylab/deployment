@@ -42,6 +42,12 @@ global:
       # -- Secret Name
       # @default -- `platform-llm-gateway`
       secretName: "platform-llm-gateway"
+    # -- Relay Secret
+    # @default -- See values below
+    relay:
+      # -- Secret Name
+      # @default -- `platform-relay`
+      secretName: "platform-relay"
 
 # -- Replica Count
 # @default -- `1`
@@ -156,6 +162,8 @@ ingress:
   className: ""
   # -- Ingress Annotations
   # @default -- `{}`
+  # A haproxy.org/request-set-header annotation here must not name
+  # X-Relay-Secret, which the HAProxy controller sets
   annotations: {}
     # cert-manager.io/cluster-issuer: "letsencrypt-prod"
   # -- Ingress Hosts
@@ -818,6 +826,14 @@ secrets:
       # PEM of the CAs that sign Valkey's certificate; needs a rediss:// URL.
       # Empty verifies against the system roots
       caCert: "ca.crt"
+
+  # -- Relay Secret
+  # @default -- See values below
+  # Optional: without it, Auth Service checks each connection's address
+  relay:
+    # -- Secret Name
+    # @default -- `""` (auto-configured from global.secrets.relay.secretName)
+    name: ""
 
 # =============================================================================
 # BUNDLED VALKEY (EVALUATIONS AND DEMOS ONLY)

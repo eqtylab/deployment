@@ -231,28 +231,29 @@ Generated defaults:
 
 When deployed via the umbrella chart, these global values are automatically used. The chart's own `global.secrets` defaults match the umbrella's Secret names; a Secret reference whose local and global names are both empty fails the render.
 
-| Key                                          | Type   | Description                                                                   |
-| -------------------------------------------- | ------ | ----------------------------------------------------------------------------- |
-| global.domain                                | string | Base domain for all services                                                  |
-| global.environmentType                       | string | Environment type (development/staging/production)                             |
-| global.imagePullPolicy                       | string | Default image pull policy for every container                                 |
-| global.imagePullSecrets                      | list   | Image pull secrets when global.secrets.imageRegistry.secretName is empty      |
-| global.postgresql.host                       | string | PostgreSQL host                                                               |
-| global.postgresql.port                       | int    | PostgreSQL port                                                               |
-| global.postgresql.database                   | string | PostgreSQL database name                                                      |
-| global.postgresql.username                   | string | PostgreSQL username                                                           |
-| global.secrets.database.secretName           | string | Name of database credentials secret (standalone default `platform-database`)  |
-| global.secrets.auth.provider                 | string | Auth provider (auth0, entra, or keycloak)                                     |
-| global.secrets.auth.auth0.secretName         | string | Auth0 credentials secret name (standalone default `platform-auth0`)           |
-| global.secrets.auth.entra.secretName         | string | Entra ID credentials secret name (standalone default `platform-entra`)        |
-| global.secrets.auth.keycloak.secretName      | string | Keycloak credentials secret name (standalone default `platform-keycloak`)     |
-| global.secrets.storage.gcs.secretName        | string | GCS credentials secret name (standalone default `platform-gcs`)               |
-| global.secrets.storage.azure_blob.secretName | string | Azure Blob credentials secret name (standalone default `platform-azure-blob`) |
-| global.secrets.storage.aws_s3.secretName     | string | AWS S3 credentials secret name (standalone default `platform-aws-s3`)         |
-| global.secrets.authService.secretName        | string | Auth Service API key secret name (standalone default `platform-auth-service`) |
-| global.secrets.skillScanner.secretName       | string | Skill Scanner token secret name (standalone default `platform-skill-scanner`) |
-| global.secrets.skillScanner.keys.token       | string | Key of the Skill Scanner token (default `token`)                              |
-| global.secrets.imageRegistry.secretName      | string | Image registry credentials secret name                                        |
+| Key                                          | Type   | Description                                                                        |
+| -------------------------------------------- | ------ | ---------------------------------------------------------------------------------- |
+| global.domain                                | string | Base domain for all services                                                       |
+| global.environmentType                       | string | Environment type (development/staging/production)                                  |
+| global.imagePullPolicy                       | string | Default image pull policy for every container                                      |
+| global.imagePullSecrets                      | list   | Image pull secrets when global.secrets.imageRegistry.secretName is empty           |
+| global.postgresql.host                       | string | PostgreSQL host                                                                    |
+| global.postgresql.port                       | int    | PostgreSQL port                                                                    |
+| global.postgresql.database                   | string | PostgreSQL database name                                                           |
+| global.postgresql.username                   | string | PostgreSQL username                                                                |
+| global.secrets.database.secretName           | string | Name of database credentials secret (standalone default `platform-database`)       |
+| global.secrets.auth.provider                 | string | Auth provider (auth0, entra, or keycloak)                                          |
+| global.secrets.auth.auth0.secretName         | string | Auth0 credentials secret name (standalone default `platform-auth0`)                |
+| global.secrets.auth.entra.secretName         | string | Entra ID credentials secret name (standalone default `platform-entra`)             |
+| global.secrets.auth.keycloak.secretName      | string | Keycloak credentials secret name (standalone default `platform-keycloak`)          |
+| global.secrets.storage.gcs.secretName        | string | GCS credentials secret name (standalone default `platform-gcs`)                    |
+| global.secrets.storage.azure_blob.secretName | string | Azure Blob credentials secret name (standalone default `platform-azure-blob`)      |
+| global.secrets.storage.aws_s3.secretName     | string | AWS S3 credentials secret name (standalone default `platform-aws-s3`)              |
+| global.secrets.authService.secretName        | string | Auth Service API key secret name (standalone default `platform-auth-service`)      |
+| global.secrets.skillScanner.secretName       | string | Skill Scanner token secret name (standalone default `platform-skill-scanner`)      |
+| global.secrets.skillScanner.keys.token       | string | Key of the Skill Scanner token (default `token`)                                   |
+| global.secrets.imageRegistry.secretName      | string | Image registry credentials secret name                                             |
+| global.secrets.relay.secretName              | string | Relay secret Secret name (standalone default `platform-relay`, key `relay-secret`) |
 
 ### Chart-Specific Parameters
 
@@ -299,13 +300,13 @@ When deployed via the umbrella chart, these global values are automatically used
 
 ### Ingress
 
-| Key                 | Type   | Default                                                                                         | Description                 |
-| ------------------- | ------ | ----------------------------------------------------------------------------------------------- | --------------------------- |
-| ingress.enabled     | bool   | `false`                                                                                         | Enable ingress              |
-| ingress.className   | string | `""`                                                                                            | Ingress class name          |
-| ingress.annotations | object | `{}`                                                                                            | Ingress annotations         |
-| ingress.hosts       | list   | `[{"host":"guardian.example.com","paths":[{"path":"/governanceService","pathType":"Prefix"}]}]` | Ingress hosts configuration |
-| ingress.tls         | list   | `[]`                                                                                            | Ingress TLS configuration   |
+| Key                 | Type   | Default                                                                                         | Description                                                                                                               |
+| ------------------- | ------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| ingress.enabled     | bool   | `false`                                                                                         | Enable ingress                                                                                                            |
+| ingress.className   | string | `""`                                                                                            | Ingress class name                                                                                                        |
+| ingress.annotations | object | `{}`                                                                                            | Ingress annotations; a `haproxy.org/request-set-header` must not name `X-Relay-Secret`, which the HAProxy controller sets |
+| ingress.hosts       | list   | `[{"host":"guardian.example.com","paths":[{"path":"/governanceService","pathType":"Prefix"}]}]` | Ingress hosts configuration                                                                                               |
+| ingress.tls         | list   | `[]`                                                                                            | Ingress TLS configuration                                                                                                 |
 
 ### Resources
 
@@ -421,6 +422,12 @@ When the umbrella chart creates the platform Secrets (`global.secrets.create`), 
 | Key                      | Type   | Description                                                              |
 | ------------------------ | ------ | ------------------------------------------------------------------------ |
 | secrets.authService.name | string | Secret name (auto-configured from global.secrets.authService.secretName) |
+
+#### Relay Secret
+
+| Key                | Type   | Description                                                                                                                                                                              |
+| ------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| secrets.relay.name | string | Secret holding the relay secret, read into `RELAY_SECRET` if it exists; without it, Auth Service checks each connection's address (auto-configured from global.secrets.relay.secretName) |
 
 ### Application Configuration
 

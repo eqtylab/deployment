@@ -61,7 +61,7 @@ spec:
       {{- if or .Values.podAnnotations $platformSecrets.create }}
       annotations:
         {{- if $platformSecrets.create }}
-        checksum/platform-secrets: {{ pick $platformSecrets "controlPlane" "database" | toJson | sha256sum }}
+        checksum/platform-secrets: {{ pick $platformSecrets "controlPlane" "database" "relay" | toJson | sha256sum }}
         {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
@@ -290,6 +290,12 @@ spec:
                   name: {{ required "secrets.controlPlane.name (or global.secrets.controlPlane.secretName) is required when config.auth.enabled is true" (.Values.secrets.controlPlane.name | default (((.Values.global).secrets).controlPlane).secretName) | quote }}
                   key: {{ ((((.Values.global).secrets).controlPlane).keys).registrationTokenSecret | default "registration-token-secret" | quote }}
             {{- end }}
+            - name: CONTROL_PLANE_RELAY_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ ((.Values.secrets).relay).name | default (((.Values.global).secrets).relay).secretName | default "platform-relay" | quote }}
+                  key: {{ ((((.Values.global).secrets).relay).keys).secret | default "relay-secret" | quote }}
+                  optional: true
 
             # ========================================================================
             # VirusTotal Configuration

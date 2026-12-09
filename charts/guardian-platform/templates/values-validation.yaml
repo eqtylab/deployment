@@ -44,11 +44,87 @@
 {{- if and $skillScanner.enabled $governance.enabled $governanceScanner.enabled (ne $scannerSecret $governanceScannerSecret) }}
 {{- fail (printf "eqty-skill-scanner reads its token from Secret %q but governance-service reads it from %q; set global.secrets.skillScanner.secretName and leave both secrets.skillScanner.name values empty so they read the same Secret" $scannerSecret $governanceScannerSecret) }}
 {{- end }}
+{{- $haproxyService := ((.Values.haproxyIngress).controller).service | default dict }}
+{{- $haproxyServiceType := $haproxyService.type | default "" }}
+{{- $haproxyServiceRendered := ne (toString $haproxyService.enabled) "false" }}
+{{- $haproxyServiceExternal := or (has $haproxyServiceType (list "LoadBalancer" "NodePort")) (and (eq $haproxyServiceType "ClusterIP") $haproxyService.externalIPs) }}
+{{- if and (.Values.haproxyIngress).enabled $haproxyServiceRendered $haproxyService.externalTrafficPolicy (not $haproxyServiceExternal) }}
+{{- fail (printf "haproxyIngress.controller.service.externalTrafficPolicy is %q, which Kubernetes allows only on a LoadBalancer or NodePort Service or a ClusterIP Service with externalIPs, but haproxyIngress.controller.service.type is %q; set haproxyIngress.controller.service.externalTrafficPolicy=null" $haproxyService.externalTrafficPolicy $haproxyServiceType) }}
+{{- end }}
 {{- $fullname := include "guardian-platform.fullname" . }}
 {{- $hooks := dict "keycloak" .Values.keycloak.createOrganization "auth0" .Values.auth0.createOrganization "entra" .Values.entra.createOrganization }}
 {{- range $idp, $enabled := $hooks }}
 {{- $job := printf "%s-post-install-%s-setup" $fullname $idp }}
 {{- if and $enabled (gt (len $job) 63) }}
 {{- fail (printf "Job name %s is %d characters; Kubernetes allows 63. Set nameOverride or fullnameOverride to shorten it; an existing governance-platform release sets nameOverride: governance-platform" $job (len $job)) }}
+{{- end }}
+{{- end }}
+{{- $relay := (((.Values.global).secrets).relay) | default dict }}
+{{- $relaySecret := $relay.secretName | default "platform-relay" }}
+{{- $relayKey := ($relay.keys).secret | default "relay-secret" }}
+{{- if (.Values.haproxyIngress).enabled }}
+{{- $relayEnv := dict }}
+{{- range (((.Values.haproxyIngress).controller).extraEnvs | default list) }}
+{{- if eq (.name | default "") "RELAY_SECRET" }}
+{{- $relayEnv = . }}
+{{- end }}
+{{- end }}
+{{- if not $relayEnv }}
+{{- fail "haproxyIngress.controller.extraEnvs has no RELAY_SECRET entry, which the controller's ConfigMap sends as X-Relay-Secret; setting extraEnvs replaces the chart's list, so include its RELAY_SECRET entry" }}
+{{- end }}
+{{- $ref := (($relayEnv.valueFrom).secretKeyRef) | default dict }}
+{{- if ne ($ref.name | default "") $relaySecret }}
+{{- fail (printf "haproxyIngress.controller.extraEnvs reads RELAY_SECRET from Secret %q but global.secrets.relay.secretName is %q; set them to the same name" ($ref.name | default "") $relaySecret) }}
+{{- end }}
+{{- if ne ($ref.key | default "") $relayKey }}
+{{- fail (printf "haproxyIngress.controller.extraEnvs reads RELAY_SECRET from key %q but global.secrets.relay.keys.secret is %q; set them to the same key" ($ref.key | default "") $relayKey) }}
+{{- end }}
+{{- $controllerNamespace := (.Values.haproxyIngress).namespaceOverride | default .Release.Namespace }}
+{{- $releaseNamespaceArgs := list (printf "--namespace-whitelist=%s" .Release.Namespace) }}
+{{- if eq $controllerNamespace .Release.Namespace }}
+{{- $releaseNamespaceArgs = append $releaseNamespaceArgs "--namespace-whitelist=$(POD_NAMESPACE)" }}
+{{- end }}
+{{- $releaseNamespaceListed := false }}
+{{- range (((.Values.haproxyIngress).controller).extraArgs | default list) }}
+{{- if has (toString .) $releaseNamespaceArgs }}
+{{- $releaseNamespaceListed = true }}
+{{- end }}
+{{- end }}
+{{- if and (not $releaseNamespaceListed) (eq $controllerNamespace .Release.Namespace) }}
+{{- fail (printf "haproxyIngress.controller.extraArgs has no --namespace-whitelist=$(POD_NAMESPACE) entry, which limits the controller, and the relay secret it sends, to the platform's namespace; setting extraArgs replaces the chart's list, so include that entry (or --namespace-whitelist=%s) beside any other namespaces" .Release.Namespace) }}
+{{- end }}
+{{- if not $releaseNamespaceListed }}
+{{- fail (printf "haproxyIngress.namespaceOverride runs the controller in %q, so --namespace-whitelist=$(POD_NAMESPACE) names that namespace and the controller ignores the platform's Ingresses in %q; set haproxyIngress.controller.extraArgs with --namespace-whitelist=%s in place of the $(POD_NAMESPACE) entry, and copy the platform-relay Secret into %q, where the controller reads it" $controllerNamespace .Release.Namespace .Release.Namespace $controllerNamespace) }}
+{{- end }}
+{{- $haproxyConfig := include "guardian-platform.haproxyConfig" . | fromYaml }}
+{{- $forwardedFor := index $haproxyConfig "forwarded-for" }}
+{{- if and (not (kindIs "invalid" $forwardedFor)) (ne (toString $forwardedFor) "true") }}
+{{- fail (printf "haproxyIngress.controller.config.forwarded-for is %q; Auth Service takes the client's address from the X-Forwarded-For entry HAProxy adds, so leave it unset or \"true\"" (toString $forwardedFor)) }}
+{{- end }}
+{{- $relayHeaderLine := "X-Relay-Secret %[env(RELAY_SECRET)]" }}
+{{- $setHeaders := list }}
+{{- range splitList "\n" (toString (index $haproxyConfig "request-set-header" | default "")) }}
+{{- $setHeaders = append $setHeaders (trim .) }}
+{{- end }}
+{{- if not (has $relayHeaderLine $setHeaders) }}
+{{- fail (printf "haproxyIngress.controller.config.request-set-header has no %q line, which sends the relay secret to the services; setting request-set-header replaces the chart's value, so keep that line beside your own headers" $relayHeaderLine) }}
+{{- end }}
+{{- range $chart := list "auth-service" "governance-service" "integrity-service" "control-plane" "llm-gateway" }}
+{{- $subchart := index $.Values $chart | default dict }}
+{{- if and $subchart.enabled ($subchart.ingress).enabled }}
+{{- $ingressHeaders := index (($subchart.ingress).annotations | default dict) "haproxy.org/request-set-header" | default "" | toString }}
+{{- if regexMatch "(?im)^\\s*x-relay-secret(\\s|$)" $ingressHeaders }}
+{{- fail (printf "%s.ingress.annotations.haproxy.org/request-set-header names X-Relay-Secret, which replaces the relay secret haproxyIngress.controller.config.request-set-header sends; remove that line" $chart) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range $chart := list "auth-service" "governance-service" "integrity-service" "control-plane" "llm-gateway" }}
+{{- $subchart := index $.Values $chart | default dict }}
+{{- if and $subchart.enabled ($subchart.ingress).enabled }}
+{{- $forwardedFor := index (($subchart.ingress).annotations | default dict) "haproxy.org/forwarded-for" }}
+{{- if and (not (kindIs "invalid" $forwardedFor)) (ne (toString $forwardedFor) "true") }}
+{{- fail (printf "%s.ingress.annotations.haproxy.org/forwarded-for is %q; Auth Service takes the client's address from the X-Forwarded-For entry HAProxy adds, so leave it unset or \"true\"" $chart (toString $forwardedFor)) }}
+{{- end }}
 {{- end }}
 {{- end }}

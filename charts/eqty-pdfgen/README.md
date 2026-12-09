@@ -93,13 +93,22 @@ Generated defaults:
 
 When deployed via the umbrella chart, these global values are automatically used:
 
-| Key                                     | Type   | Description                                                                       |
-| --------------------------------------- | ------ | --------------------------------------------------------------------------------- |
-| global.imageRegistryOverride            | string | Replace only the image registry host (e.g., `registry.customer.example`)          |
-| global.imageRepositoryPrefixOverride    | string | Replace the full EQTY Lab image repository prefix (e.g., `registry.example/eqty`) |
-| global.imagePullPolicy                  | string | Default image pull policy for platform installs                                   |
-| global.imagePullSecrets                 | list   | Image pull secrets when global.secrets.imageRegistry.secretName is empty          |
-| global.secrets.imageRegistry.secretName | string | Name of image pull secret                                                         |
+| Key                                     | Type   | Description                                                                        |
+| --------------------------------------- | ------ | ---------------------------------------------------------------------------------- |
+| global.imageRegistryOverride            | string | Replace only the image registry host (e.g., `registry.customer.example`)           |
+| global.imageRepositoryPrefixOverride    | string | Replace the full EQTY Lab image repository prefix (e.g., `registry.example/eqty`)  |
+| global.imagePullPolicy                  | string | Default image pull policy for platform installs                                    |
+| global.imagePullSecrets                 | list   | Image pull secrets when global.secrets.imageRegistry.secretName is empty           |
+| global.secrets.imageRegistry.secretName | string | Name of image pull secret                                                          |
+| global.secrets.relay.secretName         | string | Relay secret Secret name (standalone default `platform-relay`, key `relay-secret`) |
+
+### Secret Configuration
+
+#### Relay Secret
+
+| Key                | Type   | Description                                                                                                                                                                                   |
+| ------------------ | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| secrets.relay.name | string | Secret holding the relay secret, read into `EQTY_RELAY_SECRET` if it exists; without it, Auth Service checks each connection's address (auto-configured from global.secrets.relay.secretName) |
 
 ### Chart-Specific Parameters
 

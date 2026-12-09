@@ -10,7 +10,7 @@ missing, with release ownership metadata; a release resource once it exists.
 {{- fail "haproxyIngress.globalResource.name must name the Global resource when haproxyIngress.globalResource.create=true" }}
 {{- end }}
 {{- $namespace := .Values.haproxyIngress.namespaceOverride | default .Release.Namespace }}
-{{- $config := .Values.haproxyIngress.controller.config | default dict }}
+{{- $config := include "guardian-platform.haproxyConfig" . | fromYaml }}
 {{- $ref := index $config "cr-global" | default "" }}
 {{- if not (or (eq $ref $global.name) (eq $ref (printf "%s/%s" $namespace $global.name))) }}
 {{- fail (printf "haproxyIngress.controller.config.cr-global must be %q, haproxyIngress.globalResource.name, when haproxyIngress.globalResource.create=true; it is %q" $global.name $ref) }}

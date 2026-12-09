@@ -107,6 +107,7 @@ When deployed via the umbrella chart, these global values are automatically used
 | global.secrets.llmGateway.keys.credentialSignerSeed      | string | Key holding the credential signer seed (defaults to `credential-signer-seed`)                       |
 | global.secrets.llmGateway.values.pluginSecretEnvs        | object | Plugin secret environment variables the umbrella chart writes to the LLM Gateway secret; names only |
 | global.secrets.imageRegistry.secretName                  | string | Name of image pull secret                                                                           |
+| global.secrets.relay.secretName                          | string | Relay secret Secret name (standalone default `platform-relay`, key `relay-secret`)                  |
 
 ### Chart-Specific Parameters
 
@@ -152,13 +153,13 @@ When deployed via the umbrella chart, these global values are automatically used
 
 ### Ingress
 
-| Key                 | Type   | Default                                                                                   | Description                 |
-| ------------------- | ------ | ----------------------------------------------------------------------------------------- | --------------------------- |
-| ingress.enabled     | bool   | `false`                                                                                   | Enable ingress              |
-| ingress.className   | string | `""`                                                                                      | Ingress class name          |
-| ingress.annotations | object | `{}`                                                                                      | Ingress annotations         |
-| ingress.hosts       | list   | `[{"host":"llmgateway.guardian.example.com","paths":[{"path":"/","pathType":"Prefix"}]}]` | Ingress hosts configuration |
-| ingress.tls         | list   | `[]`                                                                                      | Ingress TLS configuration   |
+| Key                 | Type   | Default                                                                                   | Description                                                                                                               |
+| ------------------- | ------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| ingress.enabled     | bool   | `false`                                                                                   | Enable ingress                                                                                                            |
+| ingress.className   | string | `""`                                                                                      | Ingress class name                                                                                                        |
+| ingress.annotations | object | `{}`                                                                                      | Ingress annotations; a `haproxy.org/request-set-header` must not name `X-Relay-Secret`, which the HAProxy controller sets |
+| ingress.hosts       | list   | `[{"host":"llmgateway.guardian.example.com","paths":[{"path":"/","pathType":"Prefix"}]}]` | Ingress hosts configuration                                                                                               |
+| ingress.tls         | list   | `[]`                                                                                      | Ingress TLS configuration                                                                                                 |
 
 ### Resources
 
@@ -293,6 +294,12 @@ When the umbrella chart creates the Secret, it also holds `global.secrets.llmGat
 The LLM Gateway and the Control Plane must read the same registration token secret; the umbrella chart fails to render when their Secret names differ.
 
 When the umbrella chart creates the platform Secrets (`global.secrets.create`), the pod's `checksum/platform-secrets` annotation hashes the `global.secrets` entries this chart reads, so changing any of their values rolls the LLM Gateway. See [Rotating Secrets](../guardian-platform/README.md#rotating-secrets).
+
+#### Relay Secret
+
+| Key                | Type   | Description                                                                                                                                                                                          |
+| ------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| secrets.relay.name | string | Secret holding the relay secret, read into `LLM_GATEWAY_RELAY_SECRET` if it exists; without it, Auth Service checks each connection's address (auto-configured from global.secrets.relay.secretName) |
 
 #### Plugin Secrets
 

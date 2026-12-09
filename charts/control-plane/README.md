@@ -110,6 +110,7 @@ When deployed via the umbrella chart, these global values are automatically used
 | global.secrets.controlPlane.secretName                   | string | Name of the Control Plane secret (standalone default `platform-control-plane`)                                |
 | global.secrets.controlPlane.keys.registrationTokenSecret | string | Key holding the registration token secret (defaults to `registration-token-secret`)                           |
 | global.secrets.imageRegistry.secretName                  | string | Name of image pull secret                                                                                     |
+| global.secrets.relay.secretName                          | string | Relay secret Secret name (standalone default `platform-relay`, key `relay-secret`)                            |
 
 ### Chart-Specific Parameters
 
@@ -155,13 +156,13 @@ When deployed via the umbrella chart, these global values are automatically used
 
 ### Ingress
 
-| Key                 | Type   | Default                                                                           | Description                 |
-| ------------------- | ------ | --------------------------------------------------------------------------------- | --------------------------- |
-| ingress.enabled     | bool   | `false`                                                                           | Enable ingress              |
-| ingress.className   | string | `""`                                                                              | Ingress class name          |
-| ingress.annotations | object | `{}`                                                                              | Ingress annotations         |
-| ingress.hosts       | list   | `[{"host":"cp.guardian.example.com","paths":[{"path":"/","pathType":"Prefix"}]}]` | Ingress hosts configuration |
-| ingress.tls         | list   | `[]`                                                                              | Ingress TLS configuration   |
+| Key                 | Type   | Default                                                                           | Description                                                                                                               |
+| ------------------- | ------ | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| ingress.enabled     | bool   | `false`                                                                           | Enable ingress                                                                                                            |
+| ingress.className   | string | `""`                                                                              | Ingress class name                                                                                                        |
+| ingress.annotations | object | `{}`                                                                              | Ingress annotations; a `haproxy.org/request-set-header` must not name `X-Relay-Secret`, which the HAProxy controller sets |
+| ingress.hosts       | list   | `[{"host":"cp.guardian.example.com","paths":[{"path":"/","pathType":"Prefix"}]}]` | Ingress hosts configuration                                                                                               |
+| ingress.tls         | list   | `[]`                                                                              | Ingress TLS configuration                                                                                                 |
 
 ### Resources
 
@@ -243,6 +244,12 @@ All secret references support global fallbacks when deployed via umbrella chart.
 With LLM Gateway registration on, leave `secrets.controlPlane.name` empty and set `global.secrets.controlPlane.secretName`, so both read the same Secret; the umbrella chart fails to render otherwise.
 
 When the umbrella chart creates the platform Secrets (`global.secrets.create`), the pod's `checksum/platform-secrets` annotation hashes the `global.secrets` entries this chart reads, so changing any of their values rolls the Control Plane. See [Rotating Secrets](../guardian-platform/README.md#rotating-secrets).
+
+#### Relay Secret
+
+| Key                | Type   | Description                                                                                                                                                                                            |
+| ------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| secrets.relay.name | string | Secret holding the relay secret, read into `CONTROL_PLANE_RELAY_SECRET` if it exists; without it, Auth Service checks each connection's address (auto-configured from global.secrets.relay.secretName) |
 
 #### VirusTotal Secret
 

@@ -269,6 +269,31 @@ global:
         # @default -- `""` (REQUIRED if create=true and eqty-skill-scanner is enabled, at least 16 characters, generate with: openssl rand -hex 32)
         token: ""
 
+    # -- Relay Secret
+    # @default -- See values below
+    # Used by: auth-service, governance-service, control-plane, llm-gateway,
+    # integrity-service, eqty-pdfgen, and haproxyIngress, which sends it as
+    # X-Relay-Secret on every Ingress it serves so Auth Service reads
+    # the client's address from X-Forwarded-For. Optional: while the Secret is
+    # missing, Auth Service checks each connection's address. Restart
+    # haproxyIngress after creating it
+    relay:
+      # -- Secret Name
+      # @default -- `platform-relay`
+      secretName: "platform-relay"
+      # -- Secret Keys
+      # @default -- See values below
+      # Key names to read from the Secret
+      keys:
+        secret: "relay-secret"
+      # -- Secret Values
+      # @default -- See values below
+      # Only used if create=true
+      values:
+        # -- Relay Secret
+        # @default -- `""` (no Secret is created; at least 32 characters, generate with: openssl rand -hex 32)
+        secret: ""
+
     # -- Control Plane Credentials
     # @default -- See values below
     # Used by: control-plane, and llm-gateway for agent registration
@@ -689,6 +714,8 @@ auth-service:
     className: ""
     # -- Ingress Annotations
     # @default -- `{}`
+    # A haproxy.org/request-set-header annotation here must not name
+    # X-Relay-Secret, which the bundled controller sets
     annotations: {}
       # cert-manager.io/issuer: "letsencrypt-prod"
       # haproxy.org/path-rewrite: '^/authService/?(.*) /\1'
@@ -953,6 +980,14 @@ auth-service:
       # @default -- `""` (auto-configured from global.secrets.governanceWorker.secretName)
       name: ""
 
+    # -- Relay Secret
+    # @default -- See values below
+    # Optional: without it, Auth Service checks each connection's address
+    relay:
+      # -- Secret Name
+      # @default -- `""` (auto-configured from global.secrets.relay.secretName)
+      name: ""
+
   # =============================================================================
   # APPLICATION CONFIGURATION
   # =============================================================================
@@ -1039,6 +1074,18 @@ auth-service:
       # -- Allowed Origins
       # @default -- `*`
       origins: "*"
+
+    # ---------------------------------------------------------------------------
+    # Client Address
+    # ---------------------------------------------------------------------------
+
+    # -- Trusted Proxy CIDRs
+    # @default -- `""` (none: a request's client is the connection's address)
+    # Comma-separated CIDRs or addresses of an ingress that can't send the relay
+    # secret (global.secrets.relay); Auth Service reads X-Forwarded-For past them.
+    # List only addresses no other workload can have: a range covering a pod
+    # network shared with agents lets any pod name any client
+    trustedProxyCIDRs: ""
 
     # ---------------------------------------------------------------------------
     # Identity Provider Configuration
@@ -1674,6 +1721,8 @@ control-plane:
     className: ""
     # -- Ingress Annotations
     # @default -- `{}`
+    # A haproxy.org/request-set-header annotation here must not name
+    # X-Relay-Secret, which the bundled controller sets
     annotations: {}
       # cert-manager.io/issuer: "letsencrypt-prod"
     # -- Ingress Hosts
@@ -2252,6 +2301,14 @@ control-plane:
           # @default -- `connectionString`
           connectionString: "connectionString"
 
+    # -- Relay Secret
+    # @default -- See values below
+    # Optional: without it, Auth Service checks each connection's address
+    relay:
+      # -- Secret Name
+      # @default -- `""` (auto-configured from global.secrets.relay.secretName)
+      name: ""
+
   # =============================================================================
   # EXTRA CONFIGURATION
   # =============================================================================
@@ -2526,6 +2583,17 @@ eqty-pdfgen:
   # -- Extra Environment Variables from ConfigMap
   # @default -- `""`
   extraEnvVarsConfigMap: ""
+
+  # -- Secrets Configuration
+  # @default -- See values below
+  secrets:
+    # -- Relay Secret
+    # @default -- See values below
+    # Optional: without it, Auth Service checks each connection's address
+    relay:
+      # -- Secret Name
+      # @default -- `""` (auto-configured from global.secrets.relay.secretName)
+      name: ""
 
 # =============================================================================
 # Skill Scanner
@@ -2976,6 +3044,8 @@ governance-service:
     className: ""
     # -- Ingress Annotations
     # @default -- `{}`
+    # A haproxy.org/request-set-header annotation here must not name
+    # X-Relay-Secret, which the bundled controller sets
     annotations: {}
       # cert-manager.io/issuer: "letsencrypt-prod"
       # haproxy.org/path-rewrite: '^/governanceService/?(.*) /\1'
@@ -3213,6 +3283,14 @@ governance-service:
     skillScanner:
       # -- Secret Name
       # @default -- `""` (auto-configured from global.secrets.skillScanner.secretName)
+      name: ""
+
+    # -- Relay Secret
+    # @default -- See values below
+    # Optional: without it, Auth Service checks each connection's address
+    relay:
+      # -- Secret Name
+      # @default -- `""` (auto-configured from global.secrets.relay.secretName)
       name: ""
 
   # =============================================================================
@@ -4010,6 +4088,8 @@ integrity-service:
     className: ""
     # -- Ingress Annotations
     # @default -- `{}`
+    # A haproxy.org/request-set-header annotation here must not name
+    # X-Relay-Secret, which the bundled controller sets
     annotations: {}
       # cert-manager.io/issuer: "letsencrypt-prod"
       # haproxy.org/path-rewrite: '^/integrityService/?(.*) /\1'
@@ -4344,6 +4424,14 @@ integrity-service:
         # @default -- `""` (auto-configured from global.secrets.storage.gcs.secretName)
         name: ""
 
+    # -- Relay Secret
+    # @default -- See values below
+    # Optional: without it, Auth Service checks each connection's address
+    relay:
+      # -- Secret Name
+      # @default -- `""` (auto-configured from global.secrets.relay.secretName)
+      name: ""
+
 # =============================================================================
 # LLM Gateway
 # =============================================================================
@@ -4468,6 +4556,8 @@ llm-gateway:
     className: ""
     # -- Ingress Annotations
     # @default -- `{}`
+    # A haproxy.org/request-set-header annotation here must not name
+    # X-Relay-Secret, which the bundled controller sets
     annotations: {}
       # cert-manager.io/cluster-issuer: "letsencrypt-prod"
     # -- Ingress Hosts
@@ -5131,6 +5221,14 @@ llm-gateway:
         # Empty verifies against the system roots
         caCert: "ca.crt"
 
+    # -- Relay Secret
+    # @default -- See values below
+    # Optional: without it, Auth Service checks each connection's address
+    relay:
+      # -- Secret Name
+      # @default -- `""` (auto-configured from global.secrets.relay.secretName)
+      name: ""
+
   # =============================================================================
   # BUNDLED VALKEY (EVALUATIONS AND DEMOS ONLY)
   # =============================================================================
@@ -5239,11 +5337,19 @@ haproxyIngress:
     # @default -- `1`
     replicaCount: 1
     # -- Extra Controller Arguments
-    # @default -- `["--disable-quic"]`
-    # Turns off the QUIC listener and its alt-svc header, matching
-    # service.enablePorts.quic
+    # @default -- `["--disable-quic", "--namespace-whitelist=$(POD_NAMESPACE)"]`
+    # --disable-quic turns off the QUIC listener and its alt-svc header,
+    # matching service.enablePorts.quic. --namespace-whitelist limits the
+    # controller to the Ingresses of the release's namespace; Kubernetes
+    # fills in $(POD_NAMESPACE) from the container's environment. With
+    # haproxyIngress.namespaceOverride, $(POD_NAMESPACE) is the override
+    # namespace: replace that entry with --namespace-whitelist=<release
+    # namespace>. Setting extraArgs replaces the list, so keep both entries;
+    # the render fails without a whitelist entry for the release's namespace.
+    # Give each other namespace its own --namespace-whitelist entry
     extraArgs:
       - --disable-quic
+      - --namespace-whitelist=$(POD_NAMESPACE)
     # -- Default TLS Certificate
     # @default -- See values below
     defaultTLSSecret:
@@ -5282,12 +5388,41 @@ haproxyIngress:
       # and global-config-snippet, and the chart fails to render with any of
       # them or controller.logging.traffic: set them in globalResource.spec
       cr-global: haproxy-ingress-global
+      # -- Request Headers
+      # @default -- `X-Relay-Secret %[env(RELAY_SECRET)]`
+      # Headers the controller sets on requests to every Ingress it serves,
+      # replacing any a client sends. Sends the relay secret
+      # (global.secrets.relay), or an empty value while it's unset. Setting
+      # request-set-header replaces this value, so keep the X-Relay-Secret
+      # line; the render fails without it
+      request-set-header: X-Relay-Secret %[env(RELAY_SECRET)]
+    # -- Extra Controller Environment Variables
+    # @default -- `RELAY_SECRET` from Secret `platform-relay`, key `relay-secret`
+    # Read by the request-set-header line in config. Setting extraEnvs
+    # replaces this list: keep the RELAY_SECRET entry, with the Secret name
+    # and key of global.secrets.relay
+    extraEnvs:
+      - name: RELAY_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: platform-relay
+            key: relay-secret
+            optional: true
     # -- Service Configuration
     # @default -- See values below
     service:
       # -- Service Type
       # @default -- `LoadBalancer`
       type: LoadBalancer
+      # -- External Traffic Policy
+      # @default -- `Local`
+      # Options: Local, Cluster, null (Cluster)
+      # Keeps the client's address as the source HAProxy sees, rather than a
+      # node's, where the load balancer passes it through (GKE, AKS, AWS NLB),
+      # so its X-Forwarded-For names the client. Only nodes running a
+      # controller pod take traffic. Set null with a ClusterIP Service that
+      # has no externalIPs
+      externalTrafficPolicy: Local
       # -- Enabled Ports
       # @default -- See values below
       # QUIC/UDP and the extra stat/admin ports are disabled to avoid

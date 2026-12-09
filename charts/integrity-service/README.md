@@ -171,21 +171,22 @@ Generated defaults:
 
 When deployed via the umbrella chart, these global values are automatically used. The chart's own `global.secrets` defaults match the umbrella's Secret names; a Secret reference whose local and global names are both empty fails the render.
 
-| Key                                          | Type   | Description                                                                   |
-| -------------------------------------------- | ------ | ----------------------------------------------------------------------------- |
-| global.domain                                | string | Base domain for all services                                                  |
-| global.environmentType                       | string | Environment type (development/staging/production)                             |
-| global.imagePullPolicy                       | string | Default image pull policy for every container                                 |
-| global.imagePullSecrets                      | list   | Image pull secrets when global.secrets.imageRegistry.secretName is empty      |
-| global.postgresql.host                       | string | PostgreSQL host (defaults to {Release.Name}-postgresql)                       |
-| global.postgresql.port                       | int    | PostgreSQL port (defaults to 5432)                                            |
-| global.postgresql.database                   | string | PostgreSQL database name                                                      |
-| global.postgresql.username                   | string | PostgreSQL username                                                           |
-| global.secrets.database.secretName           | string | Name of database credentials secret (standalone default `platform-database`)  |
-| global.secrets.imageRegistry.secretName      | string | Name of image pull secret                                                     |
-| global.secrets.storage.azure_blob.secretName | string | Azure Blob credentials secret name (standalone default `platform-azure-blob`) |
-| global.secrets.storage.aws_s3.secretName     | string | AWS S3 credentials secret name (standalone default `platform-aws-s3`)         |
-| global.secrets.storage.gcs.secretName        | string | GCS credentials secret name (standalone default `platform-gcs`)               |
+| Key                                          | Type   | Description                                                                        |
+| -------------------------------------------- | ------ | ---------------------------------------------------------------------------------- |
+| global.domain                                | string | Base domain for all services                                                       |
+| global.environmentType                       | string | Environment type (development/staging/production)                                  |
+| global.imagePullPolicy                       | string | Default image pull policy for every container                                      |
+| global.imagePullSecrets                      | list   | Image pull secrets when global.secrets.imageRegistry.secretName is empty           |
+| global.postgresql.host                       | string | PostgreSQL host (defaults to {Release.Name}-postgresql)                            |
+| global.postgresql.port                       | int    | PostgreSQL port (defaults to 5432)                                                 |
+| global.postgresql.database                   | string | PostgreSQL database name                                                           |
+| global.postgresql.username                   | string | PostgreSQL username                                                                |
+| global.secrets.database.secretName           | string | Name of database credentials secret (standalone default `platform-database`)       |
+| global.secrets.imageRegistry.secretName      | string | Name of image pull secret                                                          |
+| global.secrets.storage.azure_blob.secretName | string | Azure Blob credentials secret name (standalone default `platform-azure-blob`)      |
+| global.secrets.storage.aws_s3.secretName     | string | AWS S3 credentials secret name (standalone default `platform-aws-s3`)              |
+| global.secrets.storage.gcs.secretName        | string | GCS credentials secret name (standalone default `platform-gcs`)                    |
+| global.secrets.relay.secretName              | string | Relay secret Secret name (standalone default `platform-relay`, key `relay-secret`) |
 
 ### Chart-Specific Parameters
 
@@ -230,13 +231,13 @@ When deployed via the umbrella chart, these global values are automatically used
 
 ### Ingress
 
-| Key                 | Type   | Default                                                                                        | Description                 |
-| ------------------- | ------ | ---------------------------------------------------------------------------------------------- | --------------------------- |
-| ingress.enabled     | bool   | `false`                                                                                        | Enable ingress              |
-| ingress.className   | string | `""`                                                                                           | Ingress class name          |
-| ingress.annotations | object | `{}`                                                                                           | Ingress annotations         |
-| ingress.hosts       | list   | `[{"host":"guardian.example.com","paths":[{"path":"/integrityService","pathType":"Prefix"}]}]` | Ingress hosts configuration |
-| ingress.tls         | list   | `[]`                                                                                           | Ingress TLS configuration   |
+| Key                 | Type   | Default                                                                                        | Description                                                                                                               |
+| ------------------- | ------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| ingress.enabled     | bool   | `false`                                                                                        | Enable ingress                                                                                                            |
+| ingress.className   | string | `""`                                                                                           | Ingress class name                                                                                                        |
+| ingress.annotations | object | `{}`                                                                                           | Ingress annotations; a `haproxy.org/request-set-header` must not name `X-Relay-Secret`, which the HAProxy controller sets |
+| ingress.hosts       | list   | `[{"host":"guardian.example.com","paths":[{"path":"/integrityService","pathType":"Prefix"}]}]` | Ingress hosts configuration                                                                                               |
+| ingress.tls         | list   | `[]`                                                                                           | Ingress TLS configuration                                                                                                 |
 
 ### Resources
 
@@ -339,6 +340,12 @@ Google Cloud Storage (only used when integrityAppBlobStoreType is "gcs"):
 | Key                      | Type   | Description                                                              |
 | ------------------------ | ------ | ------------------------------------------------------------------------ |
 | secrets.storage.gcs.name | string | Secret name (auto-configured from global.secrets.storage.gcs.secretName) |
+
+#### Relay Secret
+
+| Key                | Type   | Description                                                                                                                                                                                                   |
+| ------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| secrets.relay.name | string | Secret holding the relay secret, read into `INTEGRITY_APP__auth__relay_secret` if it exists; without it, Auth Service checks each connection's address (auto-configured from global.secrets.relay.secretName) |
 
 ### Application Configuration
 

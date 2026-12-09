@@ -49,3 +49,20 @@ Selector labels
 app.kubernetes.io/name: {{ include "guardian-platform.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
+
+{{/*
+The bundled HAProxy controller's ConfigMap settings as YAML. A string config is
+evaluated with tpl against haproxyIngress's values, as the controller chart
+does, then parsed
+*/}}
+{{- define "guardian-platform.haproxyConfig" -}}
+{{- $config := ((.Values.haproxyIngress).controller).config | default dict }}
+{{- if kindIs "string" $config }}
+{{- $context := dict "Values" .Values.haproxyIngress "Release" .Release "Chart" .Chart "Capabilities" .Capabilities "Template" .Template }}
+{{- $config = tpl $config $context | fromYaml }}
+{{- if hasKey $config "Error" }}
+{{- fail (printf "haproxyIngress.controller.config is a string that isn't a YAML map: %s" (get $config "Error")) }}
+{{- end }}
+{{- end }}
+{{- toYaml $config }}
+{{- end }}

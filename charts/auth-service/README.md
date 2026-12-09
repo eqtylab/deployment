@@ -263,6 +263,7 @@ Secret reference whose local and global names are both empty fails the render.
 | global.secrets.keyManagement.gcp_kms.secretName         | string | GCP KMS credentials secret name                                                         |
 | global.secrets.governanceWorker.secretName              | string | Worker credentials secret name (standalone default `platform-governance-worker`)        |
 | global.secrets.imageRegistry.secretName                 | string | Registry pull secret name                                                               |
+| global.secrets.relay.secretName                         | string | Relay secret Secret name (standalone default `platform-relay`, key `relay-secret`)      |
 
 ### Chart-Specific Parameters
 
@@ -310,13 +311,13 @@ Secret reference whose local and global names are both empty fails the render.
 
 ### Ingress
 
-| Key                 | Type   | Default                                                                               | Description                 |
-| ------------------- | ------ | ------------------------------------------------------------------------------------- | --------------------------- |
-| ingress.enabled     | bool   | `false`                                                                               | Enable ingress              |
-| ingress.className   | string | `""`                                                                                  | Ingress class name          |
-| ingress.annotations | object | `{}`                                                                                  | Ingress annotations         |
-| ingress.hosts       | list   | `[{"host":"auth.example.com","paths":[{"path":"/authService","pathType":"Prefix"}]}]` | Ingress hosts configuration |
-| ingress.tls         | list   | `[]`                                                                                  | Ingress TLS configuration   |
+| Key                 | Type   | Default                                                                               | Description                                                                                                               |
+| ------------------- | ------ | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| ingress.enabled     | bool   | `false`                                                                               | Enable ingress                                                                                                            |
+| ingress.className   | string | `""`                                                                                  | Ingress class name                                                                                                        |
+| ingress.annotations | object | `{}`                                                                                  | Ingress annotations; a `haproxy.org/request-set-header` must not name `X-Relay-Secret`, which the HAProxy controller sets |
+| ingress.hosts       | list   | `[{"host":"auth.example.com","paths":[{"path":"/authService","pathType":"Prefix"}]}]` | Ingress hosts configuration                                                                                               |
+| ingress.tls         | list   | `[]`                                                                                  | Ingress TLS configuration                                                                                                 |
 
 ### Resources
 
@@ -444,6 +445,12 @@ When the umbrella chart creates the platform Secrets (`global.secrets.create`), 
 | ----------------------------- | ------ | ----------------------------------------------------------------------------- |
 | secrets.governanceWorker.name | string | Secret name (auto-configured from global.secrets.governanceWorker.secretName) |
 
+#### Relay Secret
+
+| Key                | Type   | Description                                                                                                                                                                              |
+| ------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| secrets.relay.name | string | Secret holding the relay secret, read into `RELAY_SECRET` if it exists; without it, Auth Service checks each connection's address (auto-configured from global.secrets.relay.secretName) |
+
 ### Application Configuration
 
 #### Server Settings
@@ -479,6 +486,12 @@ When the umbrella chart creates the platform Secrets (`global.secrets.create`), 
 | ------------------- | ------ | ------- | ---------------------------------------- |
 | config.cors.enabled | bool   | `false` | Enable CORS (usually handled by ingress) |
 | config.cors.origins | string | `"*"`   | Allowed origins                          |
+
+#### Client Address
+
+| Key                      | Type   | Default | Description                                                                                                                                                                                                                                                                                                                    |
+| ------------------------ | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| config.trustedProxyCIDRs | string | `""`    | Comma-separated CIDRs or addresses of an ingress that can't send the relay secret; Auth Service reads `X-Forwarded-For` past them. List only addresses no other workload can have: a range covering a pod network shared with agents lets any pod name any client. With `--set`, escape each comma (`\,`) or use a values file |
 
 #### Identity Provider Configuration
 

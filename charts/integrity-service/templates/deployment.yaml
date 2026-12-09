@@ -18,7 +18,7 @@ spec:
       {{- if or .Values.podAnnotations $platformSecrets.create }}
       annotations:
         {{- if $platformSecrets.create }}
-        checksum/platform-secrets: {{ pick $platformSecrets "database" "storage" | toJson | sha256sum }}
+        checksum/platform-secrets: {{ pick $platformSecrets "database" "storage" "relay" | toJson | sha256sum }}
         {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
@@ -243,6 +243,12 @@ spec:
               value: {{ .Values.config.integrityAppAuthType | quote }}
             - name: INTEGRITY_APP__auth__url
               value: {{ .Values.config.integrityAppAuthUrl | default (printf "http://%s-auth-service:8080" .Release.Name) | quote }}
+            - name: INTEGRITY_APP__auth__relay_secret
+              valueFrom:
+                secretKeyRef:
+                  name: {{ ((.Values.secrets).relay).name | default (((.Values.global).secrets).relay).secretName | default "platform-relay" | quote }}
+                  key: {{ ((((.Values.global).secrets).relay).keys).secret | default "relay-secret" | quote }}
+                  optional: true
 
           ports:
             - name: http

@@ -35,6 +35,11 @@ data:
   CORS_ORIGINS: "{{ .Values.config.cors.origins }}"
 
   # ==========================================================================
+  # Client Address
+  # ==========================================================================
+  TRUSTED_PROXY_CIDRS: {{ .Values.config.trustedProxyCIDRs | default "" | quote }}
+
+  # ==========================================================================
   # Database Configuration
   # ==========================================================================
   DB_HOST: "{{ .Values.externalDatabase.host | default ((.Values.global).postgresql).host | default (printf "%s-postgresql" .Release.Name) }}"

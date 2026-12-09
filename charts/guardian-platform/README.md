@@ -79,10 +79,13 @@ cat > haproxy-values.yaml <<'EOF'
 controller:
   extraArgs:
     - --disable-quic
+    # The platform's namespace
+    - --namespace-whitelist=guardian
   pprof:
     enabled: false
   service:
     type: LoadBalancer
+    externalTrafficPolicy: Local
     enablePorts:
       quic: false
       stat: false
@@ -93,6 +96,14 @@ controller:
       tune.bufsize 32768
     response-set-header: |
       Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    request-set-header: X-Relay-Secret %[env(RELAY_SECRET)]
+  extraEnvs:
+    - name: RELAY_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: platform-relay
+          key: relay-secret
+          optional: true
 EOF
 
 helm upgrade --install haproxy-kubernetes-ingress \
@@ -105,6 +116,16 @@ helm upgrade --install haproxy-kubernetes-ingress \
 
 These values:
 
+- keep the client's address as the source HAProxy sees, rather than a node's,
+  where the load balancer passes it through (GKE, AKS, AWS NLB; not an AWS
+  Classic ELB), so the `X-Forwarded-For` it sends names the client. Only nodes
+  running a controller pod take traffic
+- give the controller the [relay secret](#relay-secret), which it sends in
+  `X-Relay-Secret` on every Ingress it serves, through the
+  `request-set-header` setting in its ConfigMap, so Auth Service believes that
+  header. The controller reads it from a `platform-relay` Secret in its own
+  namespace, holding the same value as the platform's; until that exists, it
+  sends an empty `X-Relay-Secret`
 - keep the stats and admin ports, which serve metrics and debug endpoints, off
   the public LoadBalancer
 - turn off the pprof debug endpoints, which otherwise answer on the admin port
@@ -127,10 +148,10 @@ separate ClusterIP metrics Service, so the stats port stays off the
 LoadBalancer.
 
 > **Note:** The HAProxy controller bundled in this chart
-> (`haproxyIngress.enabled: true`) also serves the `haproxy`
-> class, with the same redirect, buffer, QUIC, and pprof settings. If you
-> enable it, skip this install. It creates its own default certificate
-> Secret, including when an upgrade turns it on; to supply your own, set
+> (`haproxyIngress.enabled: true`) also serves the `haproxy` class, with the
+> same redirect, buffer, QUIC, pprof, and traffic policy settings. If you enable
+> it, skip this install. It creates its own default certificate Secret,
+> including when an upgrade turns it on; to supply your own, set
 > `haproxyIngress.controller.defaultTLSSecret.secret` and
 > `defaultTLSSecret.create: false`. Set `Strict-Transport-Security` under
 > `haproxyIngress.controller.config.response-set-header`, and the
@@ -307,6 +328,183 @@ helm upgrade governance-platform oci://ghcr.io/eqtylab/charts/guardian-platform 
   --values secrets.yaml
 ```
 
+### Relay secret
+
+The platform services and the bundled HAProxy controller read an optional
+shared secret from the `relay-secret` key of the `platform-relay` Secret
+(`global.secrets.relay`). The controller sends it in `X-Relay-Secret` beside
+the `X-Forwarded-For` entry it adds, replacing any a client sends, and the
+services pass it on with the caller's chain, so Auth Service checks an API
+key's allowed IPs and `REFRESH_TOKEN_BIND_TO_IP` against the client's address
+instead of the connection's. Without the Secret, nothing changes.
+
+Auth Service takes the client's address from the last `X-Forwarded-For` entry
+of a request that carries the secret, the entry the controller adds. Keep the
+controller's `forwarded-for` setting on, its default: without it, that entry is
+whatever the client sent. The chart fails to render when
+`haproxyIngress.controller.config.forwarded-for` or a platform service's
+`haproxy.org/forwarded-for` annotation is anything but `"true"`; set the same
+on a controller installed on its own.
+
+The header is set by `haproxyIngress.controller.config.request-set-header`,
+which defaults to `X-Relay-Secret %[env(RELAY_SECRET)]`. The controller adds it
+to every Ingress it serves, Guardian's included. Setting `request-set-header`
+replaces the default, so keep `X-Relay-Secret %[env(RELAY_SECRET)]` as one of
+its lines; the chart fails to render without it. An Ingress's own
+`haproxy.org/request-set-header` annotation adds to these headers, but one that
+names `X-Relay-Secret` replaces the secret, so the chart fails to render when a
+platform service's annotation names it. HAProxy Kubernetes Ingress Controller
+3.2.20, 3.4.1 and later refuse `env()` in Ingress annotations, so the header
+can't be set per Ingress.
+
+> **Warning:** Every Ingress the controller serves receives the secret,
+> whatever application it belongs to. Whoever can create an Ingress the
+> controller serves can obtain the secret and name any client address to Auth
+> Service. A dedicated ingress class doesn't prevent this; the namespace
+> whitelist does. The bundled controller serves only the Ingresses of the
+> release's namespace (`--namespace-whitelist=$(POD_NAMESPACE)` in
+> `haproxyIngress.controller.extraArgs`, and the chart fails to render
+> without it), so limit who can create Ingresses in that namespace and keep
+> other applications out of it. Start a controller installed on its own with
+> `--namespace-whitelist` set to the platform's namespace and the same
+> `request-set-header` line in its ConfigMap.
+
+To turn it on:
+
+1. Upgrade to a release after 1.3.0 first. Earlier LLM Gateway releases pass
+   incoming headers on to model providers and relay destinations, so they would
+   send `X-Relay-Secret` to them. If you pin `llm-gateway.image.tag` or
+   `llm-gateway.image.digest`, the chart version doesn't set the gateway's
+   version: check the image the gateway runs, and move the pin to a release
+   after 1.3.0 before going on:
+
+   ```bash
+   kubectl -n guardian get deployment <release>-llm-gateway \
+     -o jsonpath='{.spec.template.spec.containers[0].image}'
+   ```
+
+2. Replace any API key whose `allowedIps` names the ingress, a node, or the pod
+   network with one that lists the clients' own addresses. Those entries stop
+   matching once Auth Service reads the client's address.
+3. Create the Secret. Either set `global.secrets.relay.values.secret` (at least
+   32 characters, for example from `openssl rand -hex 32`) with
+   `global.secrets.create: true` and run `helm upgrade`, or create it yourself:
+
+   ```bash
+   kubectl -n guardian create secret generic platform-relay \
+     --from-literal=relay-secret="$(openssl rand -hex 32)"
+   ```
+
+4. For a controller installed on its own, such as in `haproxy-controller`, give
+   it the `--namespace-whitelist` argument, `request-set-header` line and
+   `extraEnvs` entry from [Ingress Controller](#ingress-controller-required)
+   and copy the Secret into
+   its namespace, stopping if the platform's is missing or empty:
+
+   ```bash
+   relay_secret="$(kubectl -n guardian get secret platform-relay \
+     -o jsonpath='{.data.relay-secret}' | base64 -d)"
+   if [ -n "$relay_secret" ]; then
+     printf '%s' "$relay_secret" | kubectl -n haproxy-controller \
+       create secret generic platform-relay --from-file=relay-secret=/dev/stdin
+   else
+     echo "platform-relay in guardian is missing or empty" >&2
+   fi
+   unset relay_secret
+   ```
+
+5. Restart the controller, which nothing restarts when the Secret changes. For
+   the bundled controller, in the release's namespace:
+
+   ```bash
+   kubectl -n guardian rollout restart deployment/<release>-haproxy-ingress
+   ```
+
+   For a controller installed on its own:
+
+   ```bash
+   kubectl -n haproxy-controller rollout restart deployment/haproxy-kubernetes-ingress
+   ```
+
+6. Unless the chart created the Secret from `global.secrets.relay.values.secret`,
+   restart the platform services too, since their `checksum/platform-secrets`
+   annotation doesn't cover a Secret created with `kubectl`:
+
+   ```bash
+   kubectl -n guardian rollout restart deployment -l app.kubernetes.io/instance=<release>
+   ```
+
+With `REFRESH_TOKEN_BIND_TO_IP=true`, refresh tokens issued before then fail
+their next refresh, and their users sign in again. With
+`global.secrets.create: true`, the first upgrade to a release with the relay
+secret rolls the six platform Deployments once, as `relay` joins their
+`checksum/platform-secrets` annotation.
+
+To turn it off, or before rolling LLM Gateway back to 1.3.0 or earlier:
+
+1. Delete every `platform-relay` Secret the controller reads. Delete the one in
+   the release's namespace, or empty `global.secrets.relay.values.secret` and
+   run `helm upgrade`. Also delete the copy in the controller's namespace, for
+   a controller installed on its own or one in `haproxyIngress.namespaceOverride`:
+
+   ```bash
+   kubectl -n guardian delete secret platform-relay
+   kubectl -n haproxy-controller delete secret platform-relay
+   ```
+
+2. Restart the controller, and wait for the rollout to finish, so no old pod
+   still sends the secret:
+
+   ```bash
+   kubectl -n haproxy-controller rollout restart deployment/haproxy-kubernetes-ingress
+   kubectl -n haproxy-controller rollout status deployment/haproxy-kubernetes-ingress
+   ```
+
+   For the bundled controller, use its namespace and
+   `deployment/<release>-haproxy-ingress`.
+
+3. Only then roll LLM Gateway back.
+
+API keys whose `allowedIps` list clients' addresses then stop matching, as Auth
+Service checks the connection's address again.
+
+### Ingress namespace whitelist
+
+Up to 1.3.0, the bundled HAProxy controller served Ingresses on its class from
+every namespace. Later releases pass `--namespace-whitelist=$(POD_NAMESPACE)`
+(`haproxyIngress.controller.extraArgs`), so it serves only the release's
+namespace. On upgrading from 1.3.0 or earlier:
+
+- an Ingress in another namespace that uses the bundled controller's class
+  returns 404, and the render doesn't warn about it. To keep serving it, add
+  its namespace to `extraArgs` as its own `--namespace-whitelist=<namespace>`
+  entry, one per namespace, beside the chart's two entries. Every Ingress the
+  controller serves receives the [relay secret](#relay-secret)
+- with `haproxyIngress.namespaceOverride`, `$(POD_NAMESPACE)` is the override
+  namespace, so replace that entry with `--namespace-whitelist=<release
+namespace>`; the chart fails to render until you do. The controller reads
+  `platform-relay` from its own namespace, so copy the Secret there as in step
+  4 of [Relay secret](#relay-secret)
+
+### Ingress traffic policy
+
+Up to 1.3.0, the bundled HAProxy controller's Service took the Kubernetes
+default, `externalTrafficPolicy: Cluster`. Later releases set `Local`
+(`haproxyIngress.controller.service.externalTrafficPolicy`), so HAProxy sees the
+client's address and Auth Service can check it. On upgrading from 1.3.0 or
+earlier:
+
+- only nodes running a controller pod take load balancer traffic. With one or
+  two replicas, load can be uneven, and a controller rollout can briefly
+  interrupt traffic while the load balancer's health checks move to the new pod
+- with `haproxyIngress.controller.service.type: ClusterIP` and no
+  `externalIPs`, set
+  `haproxyIngress.controller.service.externalTrafficPolicy: null`; the chart
+  fails to render otherwise, as Kubernetes allows the policy only on
+  LoadBalancer and NodePort Services and on ClusterIP Services with
+  `externalIPs`
+- to keep the previous behavior, set it to `Cluster`
+
 ### Migrating from ingress-nginx
 
 The community ingress-nginx controller is retired and receives no security
@@ -433,14 +631,15 @@ Services read Secret values when their pods start. With
 annotation hashes the `global.secrets` entries that service reads, so changing a
 value and running `helm upgrade` rolls the services that read it:
 
-| Deployment         | `global.secrets` entries                                               |
-| ------------------ | ---------------------------------------------------------------------- |
-| Auth Service       | `auth`, `authService`, `database`, `governanceWorker`, `keyManagement` |
-| Governance Service | `auth`, `authService`, `database`, `storage`, `skillScanner`           |
-| Skill Scanner      | `skillScanner`                                                         |
-| Integrity Service  | `database`, `storage`                                                  |
-| Control Plane      | `controlPlane`, `database`                                             |
-| LLM Gateway        | `controlPlane`, `database`, `llmGateway`                               |
+| Deployment         | `global.secrets` entries                                                        |
+| ------------------ | ------------------------------------------------------------------------------- |
+| Auth Service       | `auth`, `authService`, `database`, `governanceWorker`, `keyManagement`, `relay` |
+| Governance Service | `auth`, `authService`, `database`, `storage`, `skillScanner`, `relay`           |
+| Skill Scanner      | `skillScanner`                                                                  |
+| Integrity Service  | `database`, `storage`, `relay`                                                  |
+| Control Plane      | `controlPlane`, `database`, `relay`                                             |
+| LLM Gateway        | `controlPlane`, `database`, `llmGateway`, `relay`                               |
+| PDFGen             | `relay`                                                                         |
 
 A change rolls a service even when it reads that Secret under its own
 `secrets.*.name`. Helm never sees the values of Secrets created outside the
@@ -592,29 +791,30 @@ disables those hooks rather than pinning them.
 
 Centralized secret configuration for all platform components:
 
-| Key                                                     | Type   | Default                        | Description                                                                                                          |
-| ------------------------------------------------------- | ------ | ------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| global.secrets.create                                   | bool   | `false`                        | Create the platform Secrets from values                                                                              |
-| global.secrets.database.secretName                      | string | `"platform-database"`          | Database credentials secret name                                                                                     |
-| global.secrets.database.keys.gatewayDsn                 | string | `"gateway-dsn"`                | Key holding the gateway DSN the Control Plane and the LLM Gateway read                                               |
-| global.secrets.controlPlane.secretName                  | string | `"platform-control-plane"`     | Control Plane registration token secret name                                                                         |
-| global.secrets.llmGateway.secretName                    | string | `"platform-llm-gateway"`       | LLM Gateway credential signer seed and plugin secret environment variables secret name                               |
-| global.secrets.skillScanner.secretName                  | string | `"platform-skill-scanner"`     | Bearer token Governance Service sends to Skill Scanner (key `token`, at least 16 characters)                         |
-| global.secrets.auth.provider                            | string | `"auth0"`                      | Auth provider (auth0, entra, or keycloak)                                                                            |
-| global.secrets.auth.auth0.secretName                    | string | `"platform-auth0"`             | Auth0 credentials secret name                                                                                        |
-| global.secrets.auth.entra.secretName                    | string | `"platform-entra"`             | Microsoft Entra ID credentials secret name                                                                           |
-| global.secrets.auth.keycloak.secretName                 | string | `"platform-keycloak"`          | Keycloak credentials secret name                                                                                     |
-| global.secrets.storage.aws_s3.secretName                | string | `"platform-aws-s3"`            | AWS S3 credentials secret name (not required when services use IAM role access — see Storage Provider Configuration) |
-| global.secrets.storage.azure_blob.secretName            | string | `"platform-azure-blob"`        | Azure Blob credentials secret name                                                                                   |
-| global.secrets.storage.gcs.secretName                   | string | `"platform-gcs"`               | GCS credentials secret name                                                                                          |
-| global.secrets.keyManagement.provider                   | string | `"azure_key_vault"`            | Key management provider for credential signing (aws_kms, azure_key_vault, gcp_kms, or openbao)                       |
-| global.secrets.keyManagement.aws_kms.secretName         | string | `"platform-aws-kms"`           | AWS KMS credentials secret name; not created when `auth-service.config.keyManagement.aws_kms.useIamRole` is true     |
-| global.secrets.keyManagement.azure_key_vault.secretName | string | `"platform-azure-key-vault"`   | Azure Key Vault credentials secret name                                                                              |
-| global.secrets.keyManagement.gcp_kms.secretName         | string | `"platform-gcp-kms"`           | GCP KMS credentials secret name                                                                                      |
-| global.secrets.keyManagement.openbao.secretName         | string | `""`                           | Operator-managed OpenBao token Secret (token_file auth only; never created by the umbrella)                          |
-| global.secrets.authService.secretName                   | string | `"platform-auth-service"`      | Auth Service secrets (session, JWT, API keys)                                                                        |
-| global.secrets.governanceWorker.secretName              | string | `"platform-governance-worker"` | Governance worker credentials secret name                                                                            |
-| global.secrets.imageRegistry.secretName                 | string | `"platform-image-pull-secret"` | Container registry credentials secret name                                                                           |
+| Key                                                     | Type   | Default                        | Description                                                                                                                                                                                |
+| ------------------------------------------------------- | ------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| global.secrets.create                                   | bool   | `false`                        | Create the platform Secrets from values                                                                                                                                                    |
+| global.secrets.database.secretName                      | string | `"platform-database"`          | Database credentials secret name                                                                                                                                                           |
+| global.secrets.database.keys.gatewayDsn                 | string | `"gateway-dsn"`                | Key holding the gateway DSN the Control Plane and the LLM Gateway read                                                                                                                     |
+| global.secrets.controlPlane.secretName                  | string | `"platform-control-plane"`     | Control Plane registration token secret name                                                                                                                                               |
+| global.secrets.llmGateway.secretName                    | string | `"platform-llm-gateway"`       | LLM Gateway credential signer seed and plugin secret environment variables secret name                                                                                                     |
+| global.secrets.skillScanner.secretName                  | string | `"platform-skill-scanner"`     | Bearer token Governance Service sends to Skill Scanner (key `token`, at least 16 characters)                                                                                               |
+| global.secrets.relay.secretName                         | string | `"platform-relay"`             | Optional relay secret (key `relay-secret`, at least 32 characters) the services and the bundled HAProxy controller send with forwarded client addresses; see [Relay secret](#relay-secret) |
+| global.secrets.auth.provider                            | string | `"auth0"`                      | Auth provider (auth0, entra, or keycloak)                                                                                                                                                  |
+| global.secrets.auth.auth0.secretName                    | string | `"platform-auth0"`             | Auth0 credentials secret name                                                                                                                                                              |
+| global.secrets.auth.entra.secretName                    | string | `"platform-entra"`             | Microsoft Entra ID credentials secret name                                                                                                                                                 |
+| global.secrets.auth.keycloak.secretName                 | string | `"platform-keycloak"`          | Keycloak credentials secret name                                                                                                                                                           |
+| global.secrets.storage.aws_s3.secretName                | string | `"platform-aws-s3"`            | AWS S3 credentials secret name (not required when services use IAM role access — see Storage Provider Configuration)                                                                       |
+| global.secrets.storage.azure_blob.secretName            | string | `"platform-azure-blob"`        | Azure Blob credentials secret name                                                                                                                                                         |
+| global.secrets.storage.gcs.secretName                   | string | `"platform-gcs"`               | GCS credentials secret name                                                                                                                                                                |
+| global.secrets.keyManagement.provider                   | string | `"azure_key_vault"`            | Key management provider for credential signing (aws_kms, azure_key_vault, gcp_kms, or openbao)                                                                                             |
+| global.secrets.keyManagement.aws_kms.secretName         | string | `"platform-aws-kms"`           | AWS KMS credentials secret name; not created when `auth-service.config.keyManagement.aws_kms.useIamRole` is true                                                                           |
+| global.secrets.keyManagement.azure_key_vault.secretName | string | `"platform-azure-key-vault"`   | Azure Key Vault credentials secret name                                                                                                                                                    |
+| global.secrets.keyManagement.gcp_kms.secretName         | string | `"platform-gcp-kms"`           | GCP KMS credentials secret name                                                                                                                                                            |
+| global.secrets.keyManagement.openbao.secretName         | string | `""`                           | Operator-managed OpenBao token Secret (token_file auth only; never created by the umbrella)                                                                                                |
+| global.secrets.authService.secretName                   | string | `"platform-auth-service"`      | Auth Service secrets (session, JWT, API keys)                                                                                                                                              |
+| global.secrets.governanceWorker.secretName              | string | `"platform-governance-worker"` | Governance worker credentials secret name                                                                                                                                                  |
+| global.secrets.imageRegistry.secretName                 | string | `"platform-image-pull-secret"` | Container registry credentials secret name                                                                                                                                                 |
 
 ### Global Database Configuration
 
@@ -635,22 +835,23 @@ Shared PostgreSQL connection settings:
 
 Authentication and authorization service settings. See [auth-service/README.md](../auth-service/README.md) for complete documentation.
 
-| Key                                                                 | Type   | Default    | Description                                                                                                                      |
-| ------------------------------------------------------------------- | ------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| auth-service.enabled                                                | bool   | `true`     | Enable Auth Service                                                                                                              |
-| auth-service.replicaCount                                           | int    | `2`        | Number of replicas                                                                                                               |
-| auth-service.config.idp.provider                                    | string | `""`       | IDP provider (auto-configured from global.secrets.auth.provider)                                                                 |
-| auth-service.config.keyManagement.provider                          | string | `""`       | Key management provider (auto-configured from global.secrets.keyManagement.provider)                                             |
-| auth-service.secrets.keyManagement.openbao.name                     | string | `""`       | Operator-managed token Secret override; takes precedence over global.secrets.keyManagement.openbao.secretName (token_file only). |
-| auth-service.config.keyManagement.openbao                           | object | see values | OpenBao Transit endpoint, CA and workload-auth settings (provider `openbao`; see the auth-service chart README)                  |
-| auth-service.config.keyManagement.openbao.auth.reviewer.create      | bool   | `false`    | Create a separate reviewer ServiceAccount and system:auth-delegator binding; never grant Auth TokenReview permissions.           |
-| auth-service.config.keyManagement.openbao.auth.reviewer.name        | string | `""`       | Reviewer name; defaults to <release>-auth-service-openbao-reviewer.                                                              |
-| auth-service.config.keyManagement.openbao.auth.reviewer.tokenSecret | bool   | `false`    | Create a long-lived reviewer token Secret for external OpenBao. Leave false when OpenBao uses its local projected token.         |
-| auth-service.config.keyManagement.openbao.networkPolicy.to          | list   | `[]`       | OpenBao egress peers (namespaceSelector, podSelector or ipBlock); requires networkPolicy.enabled. Empty adds no rule.            |
-| auth-service.config.keyManagement.openbao.networkPolicy.port        | int    | `8200`     | OpenBao egress TCP port; applies to networkPolicy.to.                                                                            |
-| auth-service.ingress.enabled                                        | bool   | `false`    | Enable ingress                                                                                                                   |
-| auth-service.autoscaling.enabled                                    | bool   | `false`    | Enable horizontal pod autoscaling                                                                                                |
-| auth-service.waitDeps.governanceService.enabled                     | bool   | `true`     | Wait for the Governance Service before Auth starts; set false when governance-service.enabled is false                           |
+| Key                                                                 | Type   | Default    | Description                                                                                                                       |
+| ------------------------------------------------------------------- | ------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| auth-service.enabled                                                | bool   | `true`     | Enable Auth Service                                                                                                               |
+| auth-service.replicaCount                                           | int    | `2`        | Number of replicas                                                                                                                |
+| auth-service.config.idp.provider                                    | string | `""`       | IDP provider (auto-configured from global.secrets.auth.provider)                                                                  |
+| auth-service.config.keyManagement.provider                          | string | `""`       | Key management provider (auto-configured from global.secrets.keyManagement.provider)                                              |
+| auth-service.config.trustedProxyCIDRs                               | string | `""`       | Comma-separated CIDRs or addresses of an ingress that can't send the relay secret; list only addresses no other workload can have |
+| auth-service.secrets.keyManagement.openbao.name                     | string | `""`       | Operator-managed token Secret override; takes precedence over global.secrets.keyManagement.openbao.secretName (token_file only).  |
+| auth-service.config.keyManagement.openbao                           | object | see values | OpenBao Transit endpoint, CA and workload-auth settings (provider `openbao`; see the auth-service chart README)                   |
+| auth-service.config.keyManagement.openbao.auth.reviewer.create      | bool   | `false`    | Create a separate reviewer ServiceAccount and system:auth-delegator binding; never grant Auth TokenReview permissions.            |
+| auth-service.config.keyManagement.openbao.auth.reviewer.name        | string | `""`       | Reviewer name; defaults to <release>-auth-service-openbao-reviewer.                                                               |
+| auth-service.config.keyManagement.openbao.auth.reviewer.tokenSecret | bool   | `false`    | Create a long-lived reviewer token Secret for external OpenBao. Leave false when OpenBao uses its local projected token.          |
+| auth-service.config.keyManagement.openbao.networkPolicy.to          | list   | `[]`       | OpenBao egress peers (namespaceSelector, podSelector or ipBlock); requires networkPolicy.enabled. Empty adds no rule.             |
+| auth-service.config.keyManagement.openbao.networkPolicy.port        | int    | `8200`     | OpenBao egress TCP port; applies to networkPolicy.to.                                                                             |
+| auth-service.ingress.enabled                                        | bool   | `false`    | Enable ingress                                                                                                                    |
+| auth-service.autoscaling.enabled                                    | bool   | `false`    | Enable horizontal pod autoscaling                                                                                                 |
+| auth-service.waitDeps.governanceService.enabled                     | bool   | `true`     | Wait for the Governance Service before Auth starts; set false when governance-service.enabled is false                            |
 
 ### Control Plane Configuration
 
@@ -782,17 +983,21 @@ Agent Gateway signing proxy settings. See [llm-gateway/README.md](../llm-gateway
 
 The [HAProxy Kubernetes Ingress Controller](https://github.com/haproxytech/helm-charts/tree/main/kubernetes-ingress) chart, bundled for installs without an existing controller. See [Ingress Controller](#ingress-controller-required) for the settings the platform's ingresses expect.
 
-| Key                                                            | Type   | Default                          | Description                                                                                                                |
-| -------------------------------------------------------------- | ------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| haproxyIngress.enabled                                         | bool   | `false`                          | Install the bundled controller                                                                                             |
-| haproxyIngress.nameOverride                                    | string | `"haproxy-ingress"`              | Name of the controller's resources                                                                                         |
-| haproxyIngress.controller.defaultTLSSecret.secret              | string | `"haproxy-ingress-default-cert"` | Secret HAProxy serves for TLS that names none of its hosts                                                                 |
-| haproxyIngress.controller.defaultTLSSecret.create              | bool   | `true`                           | Create a self-signed default certificate Secret                                                                            |
-| haproxyIngress.controller.service.type                         | string | `"LoadBalancer"`                 | Controller Service type                                                                                                    |
-| haproxyIngress.controller.config.cr-global                     | string | `"haproxy-ingress-global"`       | Global resource the controller reads; must match `globalResource.name`, or be `null` when `globalResource.create` is false |
-| haproxyIngress.globalResource.create                           | bool   | `true`                           | Create the Global resource for the controller's global section                                                             |
-| haproxyIngress.globalResource.name                             | string | `"haproxy-ingress-global"`       | Name of the Global resource                                                                                                |
-| haproxyIngress.globalResource.spec.tune_buffer_options.bufsize | int    | `32768`                          | Bytes that a request's or response's headers must fit in at the proxy                                                      |
+| Key                                                            | Type   | Default                                                    | Description                                                                                                                                                                                                 |
+| -------------------------------------------------------------- | ------ | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| haproxyIngress.enabled                                         | bool   | `false`                                                    | Install the bundled controller                                                                                                                                                                              |
+| haproxyIngress.nameOverride                                    | string | `"haproxy-ingress"`                                        | Name of the controller's resources                                                                                                                                                                          |
+| haproxyIngress.controller.defaultTLSSecret.secret              | string | `"haproxy-ingress-default-cert"`                           | Secret HAProxy serves for TLS that names none of its hosts                                                                                                                                                  |
+| haproxyIngress.controller.defaultTLSSecret.create              | bool   | `true`                                                     | Create a self-signed default certificate Secret                                                                                                                                                             |
+| haproxyIngress.controller.service.type                         | string | `"LoadBalancer"`                                           | Controller Service type                                                                                                                                                                                     |
+| haproxyIngress.controller.service.externalTrafficPolicy        | string | `"Local"`                                                  | `Local` or `Cluster`; `Local` keeps the client's address as the source HAProxy sees; set `null` with a ClusterIP Service                                                                                    |
+| haproxyIngress.controller.config.cr-global                     | string | `"haproxy-ingress-global"`                                 | Global resource the controller reads; must match `globalResource.name`, or be `null` when `globalResource.create` is false                                                                                  |
+| haproxyIngress.controller.config.request-set-header            | string | `"X-Relay-Secret %[env(RELAY_SECRET)]"`                    | Headers the controller sets on every Ingress it serves; sends the [relay secret](#relay-secret). Setting it replaces the default, so keep that line; the render fails without it                            |
+| haproxyIngress.controller.extraArgs                            | list   | `--disable-quic`, `--namespace-whitelist=$(POD_NAMESPACE)` | Controller arguments; turn off QUIC and serve only the Ingresses of the release's namespace. Setting it replaces the list, so keep both entries; the render fails without its `--namespace-whitelist` entry |
+| haproxyIngress.controller.extraEnvs                            | list   | `RELAY_SECRET` from `platform-relay`                       | Controller environment; `config.request-set-header` reads `RELAY_SECRET`, which must use the Secret name and key of `global.secrets.relay`. Setting it replaces the list, so keep that entry                |
+| haproxyIngress.globalResource.create                           | bool   | `true`                                                     | Create the Global resource for the controller's global section                                                                                                                                              |
+| haproxyIngress.globalResource.name                             | string | `"haproxy-ingress-global"`                                 | Name of the Global resource                                                                                                                                                                                 |
+| haproxyIngress.globalResource.spec.tune_buffer_options.bufsize | int    | `32768`                                                    | Bytes that a request's or response's headers must fit in at the proxy                                                                                                                                       |
 
 ### PostgreSQL Configuration
 
