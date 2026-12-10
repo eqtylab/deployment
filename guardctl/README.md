@@ -104,7 +104,7 @@ The interactive wizard walks you through:
 4. **Cloud provider** — AWS, Azure, or GCP. AWS also asks for the region and whether S3 uses an IAM role (IRSA) or static keys; with AWS KMS on AWS, step 5 asks the same for KMS
 5. **Key management** — AWS KMS, Azure Key Vault, or GCP KMS for DID keys (defaults to the cloud provider's service), with its settings. The Key Vault URL and GCP project ID have no default
 6. **Auth provider** — Auth0, Microsoft Entra ID, or Keycloak, with its settings. The Auth0 domain has no default
-7. **Skill scanning** — whether Governance Service also scans skills with VirusTotal (default no). It needs your own VirusTotal API key and outbound HTTPS to `www.virustotal.com`, so leave it off in airgapped installs. Governance Service sends file hashes to VirusTotal and uploads files VirusTotal doesn't already know, only from skills whose publisher allowed scanner uploads, and VirusTotal shares submitted files with its partners. Non-interactive mode leaves it off
+7. **Skill scanning** — whether Governance Service also scans skills with VirusTotal (default no). It needs your own VirusTotal API key and outbound HTTPS to `www.virustotal.com`, so leave it off in air-gapped installs. Governance Service sends file hashes to VirusTotal and uploads files VirusTotal doesn't already know, only from skills whose publisher allowed scanner uploads, and VirusTotal shares submitted files with its partners. Non-interactive mode leaves it off
 8. **Image registry** — container registry host (with an optional port), image prefix for a custom registry, and credentials
 
 Generated files:

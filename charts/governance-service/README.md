@@ -555,7 +555,7 @@ With `config.skillScanner.enabled`, the chart sets `SKILL_SCANNER_URL` and mount
 
 With `config.virusTotal.enabled`, the chart mounts the VirusTotal API key read-only at `VIRUSTOTAL_API_KEY_FILE`, and Governance Service runs its advisory VirusTotal worker. Without it no worker runs. The worker sends file hashes to VirusTotal and uploads files VirusTotal doesn't already know, only from skills whose publisher allowed scanner uploads. VirusTotal shares submitted files with its partners. Governance Service re-reads the key when the Secret changes, so rotating it needs no restart.
 
-The worker needs outbound HTTPS to `www.virustotal.com`; leave it off in airgapped installs. Requires Integrity Service and Governance Service from a Guardian Platform release later than v1.3.0; an older Integrity Service rejects VirusTotal's scans, and those scans are never retried.
+The worker needs outbound HTTPS to `www.virustotal.com`; leave it off in air-gapped installs. Requires Integrity Service and Governance Service from a Guardian Platform release later than v1.3.0; an older Integrity Service rejects VirusTotal's scans, and those scans are never retried.
 
 | Key                       | Type   | Default | Description                                                                     |
 | ------------------------- | ------ | ------- | ------------------------------------------------------------------------------- |

@@ -725,7 +725,7 @@ config:
   virusTotal:
     # -- Enable VirusTotal advisory skill scanning
     # @default -- `false`
-    # Needs outbound HTTPS to www.virustotal.com; leave off in airgapped installs
+    # Needs outbound HTTPS to www.virustotal.com; leave off in air-gapped installs
     # Sends file hashes to VirusTotal; uploads unknown files, shared with its partners
     enabled: false
 

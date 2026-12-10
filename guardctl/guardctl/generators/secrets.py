@@ -139,6 +139,19 @@ def _generate_secrets_section(config: PlatformConfig) -> dict[str, Any]:
                 "token": _generate_skill_scanner_token(),
             },
         },
+        # Only included when governance-service.config.virusTotal.enabled
+        **(
+            {
+                "virusTotal": {
+                    "secretName": "platform-virustotal",
+                    "values": {
+                        "apiKey": required("VirusTotal API key"),
+                    },
+                },
+            }
+            if config.virustotal_enabled
+            else {}
+        ),
         # Only consumed when llm-gateway registration is enabled
         "llmGateway": {
             "secretName": "platform-llm-gateway",
@@ -201,14 +214,6 @@ def _generate_secrets_section(config: PlatformConfig) -> dict[str, Any]:
                 "serviceAccountClientId": "guardian-platform-backend",
                 "serviceAccountClientSecret": required("Keycloak client secret"),
                 "tokenExchangePrivateKey": _generate_rsa_private_key(),
-            },
-        }
-
-    if config.virustotal_enabled:
-        secrets["virusTotal"] = {
-            "secretName": "platform-virustotal",
-            "values": {
-                "apiKey": required("VirusTotal API key"),
             },
         }
 

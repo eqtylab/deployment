@@ -933,7 +933,7 @@ kubectl -n guardian create secret generic platform-virustotal \
 Governance Service re-reads the key when the Secret changes, so the key is not
 in its `checksum/platform-secrets` annotation and rotating it needs no restart.
 The worker needs outbound HTTPS to `www.virustotal.com`; leave it off in
-airgapped installs. Requires Integrity Service and Governance Service from a
+air-gapped installs. Requires Integrity Service and Governance Service from a
 Guardian Platform release later than v1.3.0; an older Integrity Service rejects
 VirusTotal's scans, and those scans are never retried.
 

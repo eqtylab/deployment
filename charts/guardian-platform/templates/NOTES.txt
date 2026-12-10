@@ -151,6 +151,13 @@ Revision:         {{ .Release.Revision }}
 🔸 **Skill Scanner:** Disabled
 {{- end }}
 
+{{- if and $governanceService.enabled $governanceService.config.virusTotal.enabled }}
+🔸 **VirusTotal Skill Scanning:**
+    API Key Secret: {{ $governanceService.secrets.virusTotal.name | default .Values.global.secrets.virusTotal.secretName }} (Governance Service's VIRUSTOTAL_API_KEY_FILE; re-read when it changes, no restart needed)
+{{- else }}
+🔸 **VirusTotal Skill Scanning:** Disabled
+{{- end }}
+
 ---------------------------------------------------------------------------------
 ⚙️ Important Configuration & Secrets:
 ---------------------------------------------------------------------------------
