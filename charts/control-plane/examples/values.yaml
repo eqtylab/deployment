@@ -70,7 +70,6 @@ config:
     enabled: true
     bearer:
       enabled: true
-      mode: "auth_service"
 
   # Plugin artifact storage - GCS through Workload Identity
   plugins:

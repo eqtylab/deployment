@@ -17,7 +17,7 @@ To access the service, you need to enable ingress or use port-forwarding:
 
 Configuration:
   Authentication: {{ if .Values.config.auth.enabled }}enabled{{ else }}disabled{{ end }}
-  Bearer Mode: {{ .Values.config.auth.bearer.mode | default "oidc" }}
+  Bearer Tokens: {{ if .Values.config.auth.bearer.enabled }}validated by the Auth Service{{ else }}disabled{{ end }}
   Guardian Adapter: {{ if .Values.config.adapter.enabled }}enabled{{ else }}disabled{{ end }}
   Plugin Artifact Storage: {{ .Values.config.plugins.artifactStorage.provider | default "not set" }}
 

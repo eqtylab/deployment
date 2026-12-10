@@ -159,20 +159,8 @@ spec:
             {{- if $auth.allowedEmailDomains }}
             - {{ printf "-auth-allowed-email-domains=%s" (join "," $auth.allowedEmailDomains) | quote }}
             {{- end }}
-            {{- if $auth.bearer.mode }}
-            - {{ printf "-auth-bearer-mode=%s" $auth.bearer.mode | quote }}
-            {{- end }}
             {{- if $auth.bearer.authServiceBaseURL }}
             - {{ printf "-auth-bearer-auth-service-base-url=%s" $auth.bearer.authServiceBaseURL | quote }}
-            {{- end }}
-            {{- if $auth.bearer.issuerURL }}
-            - {{ printf "-auth-bearer-issuer-url=%s" $auth.bearer.issuerURL | quote }}
-            {{- end }}
-            {{- if $auth.bearer.clientID }}
-            - {{ printf "-auth-bearer-client-id=%s" $auth.bearer.clientID | quote }}
-            {{- end }}
-            {{- if $auth.bearer.scopes }}
-            - {{ printf "-auth-bearer-scopes=%s" (join "," $auth.bearer.scopes) | quote }}
             {{- end }}
 
             # ========================================================================

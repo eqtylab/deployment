@@ -858,17 +858,17 @@ Authentication and authorization service settings. See [auth-service/README.md](
 
 Agent Gateway management API settings. See [control-plane/README.md](../control-plane/README.md) for complete documentation.
 
-| Key                                                   | Type   | Default          | Description                                                                                 |
-| ----------------------------------------------------- | ------ | ---------------- | ------------------------------------------------------------------------------------------- |
-| control-plane.enabled                                 | bool   | `false`          | Enable the Control Plane                                                                    |
-| control-plane.replicaCount                            | int    | `2`              | Number of replicas                                                                          |
-| control-plane.ingress.enabled                         | bool   | `false`          | Enable ingress                                                                              |
-| control-plane.config.apiBasePath                      | string | `""`             | Serve the API under this prefix; set the ingress path and probe paths to match              |
-| control-plane.config.auth.enabled                     | bool   | `true`           | Enable authentication; reads the registration token secret from global.secrets.controlPlane |
-| control-plane.config.auth.bearer.mode                 | string | `"auth_service"` | Verify bearer tokens through the Auth Service                                               |
-| control-plane.config.adapter.enabled                  | bool   | `true`           | Resolve identity, projects, and integrity status from the platform services                 |
-| control-plane.config.plugins.artifactStorage.provider | string | `""`             | Plugin artifact storage provider (`gcs`, `s3`, `azure`, or `file`)                          |
-| control-plane.config.audit.bodyStorage.provider       | string | `""`             | Read-only audit body storage provider (`gcs`, `s3`, `azure`, or `file`); empty reads inline |
+| Key                                                   | Type   | Default | Description                                                                                 |
+| ----------------------------------------------------- | ------ | ------- | ------------------------------------------------------------------------------------------- |
+| control-plane.enabled                                 | bool   | `false` | Enable the Control Plane                                                                    |
+| control-plane.replicaCount                            | int    | `2`     | Number of replicas                                                                          |
+| control-plane.ingress.enabled                         | bool   | `false` | Enable ingress                                                                              |
+| control-plane.config.apiBasePath                      | string | `""`    | Serve the API under this prefix; set the ingress path and probe paths to match              |
+| control-plane.config.auth.enabled                     | bool   | `true`  | Enable authentication; reads the registration token secret from global.secrets.controlPlane |
+| control-plane.config.auth.bearer.enabled              | bool   | `true`  | Verify bearer tokens through the Auth Service; must match control-plane.config.auth.enabled |
+| control-plane.config.adapter.enabled                  | bool   | `true`  | Resolve identity, projects, and integrity status from the platform services                 |
+| control-plane.config.plugins.artifactStorage.provider | string | `""`    | Plugin artifact storage provider (`gcs`, `s3`, `azure`, or `file`)                          |
+| control-plane.config.audit.bodyStorage.provider       | string | `""`    | Read-only audit body storage provider (`gcs`, `s3`, `azure`, or `file`); empty reads inline |
 
 ### PDFGen Configuration
 

@@ -303,17 +303,13 @@ All config values support global fallbacks when deployed via umbrella chart.
 
 #### Authentication Configuration
 
-| Key                                   | Type   | Default                        | Description                                                                                                                |
-| ------------------------------------- | ------ | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| config.auth.enabled                   | bool   | `false`                        | Enable authentication; reads the registration token secret from secrets.controlPlane                                       |
-| config.auth.registrationTokenIssuer   | string | `"control-plane"`              | Registration token issuer                                                                                                  |
-| config.auth.allowedEmailDomains       | list   | `[]`                           | Restrict bearer tokens to these email domains                                                                              |
-| config.auth.bearer.enabled            | bool   | `false`                        | Enable bearer token verification (must match config.auth.enabled)                                                          |
-| config.auth.bearer.mode               | string | `""`                           | `oidc` verifies tokens against issuerURL and clientID; `auth_service` asks the Auth Service (treated as `oidc` when empty) |
-| config.auth.bearer.issuerURL          | string | `""`                           | OIDC issuer URL                                                                                                            |
-| config.auth.bearer.clientID           | string | `""`                           | OIDC client ID                                                                                                             |
-| config.auth.bearer.authServiceBaseURL | string | `""`                           | Auth Service URL for `auth_service` mode (falls back to config.adapter.authServiceBaseURL)                                 |
-| config.auth.bearer.scopes             | list   | `["openid","profile","email"]` | Bearer scopes                                                                                                              |
+| Key                                   | Type   | Default           | Description                                                                                     |
+| ------------------------------------- | ------ | ----------------- | ----------------------------------------------------------------------------------------------- |
+| config.auth.enabled                   | bool   | `false`           | Enable authentication; reads the registration token secret from secrets.controlPlane            |
+| config.auth.registrationTokenIssuer   | string | `"control-plane"` | Registration token issuer                                                                       |
+| config.auth.allowedEmailDomains       | list   | `[]`              | Restrict bearer tokens to these email domains                                                   |
+| config.auth.bearer.enabled            | bool   | `false`           | Enable bearer token verification (must match config.auth.enabled)                               |
+| config.auth.bearer.authServiceBaseURL | string | `""`              | Auth Service URL that validates bearer tokens (falls back to config.adapter.authServiceBaseURL) |
 
 #### Guardian Adapter Configuration
 

@@ -1948,27 +1948,10 @@ control-plane:
         # @default -- `true`
         # Must match auth.enabled
         enabled: true
-        # -- Bearer Verification Mode
-        # @default -- `auth_service`
-        # Options: oidc, auth_service
-        # "oidc" verifies tokens against issuerURL and clientID; "auth_service" asks the
-        # Auth Service at authServiceBaseURL, falling back to adapter.authServiceBaseURL
-        mode: "auth_service"
-        # -- Bearer Issuer URL
-        # @default -- `""`
-        issuerURL: ""
-        # -- Bearer Client ID
-        # @default -- `""`
-        clientID: ""
         # -- Auth Service Base URL
         # @default -- `""` (falls back to adapter.authServiceBaseURL)
+        # The Auth Service validates every bearer token
         authServiceBaseURL: ""
-        # -- Bearer Scopes
-        # @default -- `["openid", "profile", "email"]`
-        scopes:
-          - "openid"
-          - "profile"
-          - "email"
 
     # ---------------------------------------------------------------------------
     # Guardian Adapter Configuration
