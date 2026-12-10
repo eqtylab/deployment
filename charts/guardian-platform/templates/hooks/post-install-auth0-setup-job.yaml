@@ -123,6 +123,6 @@ spec:
               memory: 256Mi
       # This job should run after the application starts and runs migrations
       initContainers:
-        {{- include "guardian-platform.idpSetup.waitForSchema" . | nindent 8 }}
+        {{- include "guardian-platform.idpSetup.waitForSchema" (dict "root" . "platformAdmin" .Values.auth0.createPlatformAdmin) | nindent 8 }}
       {{- include "guardian-platform.idpSetup.volumes" . | nindent 6 }}
 {{- end }}

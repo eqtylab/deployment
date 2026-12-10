@@ -1062,7 +1062,7 @@ Optional post-install/post-upgrade hook that seeds the governance database with 
 | auth0.createOrganization  | bool   | `false`      | Enable the post-install hook to create the org                                                     |
 | auth0.organizationName    | string | `"guardian"` | Organization identifier in the database                                                            |
 | auth0.displayName         | string | `"Guardian"` | Display name for the organization                                                                  |
-| auth0.createPlatformAdmin | bool   | `false`      | Also create the platform-admin user and membership                                                 |
+| auth0.createPlatformAdmin | bool   | `false`      | Also create the platform admin user and membership, and set `platform_admin`                       |
 | auth0.platformAdminEmail  | string | `""`         | **Required** when `createPlatformAdmin` is true. Must exist in the Auth0 tenant                    |
 | auth0.domain              | string | `""`         | **Required** when `createPlatformAdmin` is true. Auth0 tenant domain (e.g., `tenant.us.auth0.com`) |
 
@@ -1077,7 +1077,7 @@ Optional post-install/post-upgrade hook that seeds the governance database with 
 | entra.createOrganization  | bool   | `false`      | Enable the post-install hook to create the org                                      |
 | entra.organizationName    | string | `"guardian"` | Organization identifier in the database                                             |
 | entra.displayName         | string | `"Guardian"` | Display name for the organization                                                   |
-| entra.createPlatformAdmin | bool   | `false`      | Also create the platform-admin user and membership                                  |
+| entra.createPlatformAdmin | bool   | `false`      | Also create the platform admin user and membership, and set `platform_admin`        |
 | entra.platformAdminEmail  | string | `""`         | **Required** when `createPlatformAdmin` is true. Must exist in Entra tenant         |
 | entra.tenantId            | string | `""`         | Tenant ID for the Graph API lookup (empty reads the Entra secret's `tenant-id` key) |
 
@@ -1090,7 +1090,7 @@ Optional post-install/post-upgrade hook that seeds the governance database with 
 | keycloak.createOrganization       | bool   | `false`                           | Enable the post-install hook to create the org                                                     |
 | keycloak.realmName                | string | `"guardian"`                      | Keycloak realm name (used as org name in database)                                                 |
 | keycloak.displayName              | string | `"Guardian"`                      | Display name for the organization                                                                  |
-| keycloak.createPlatformAdmin      | bool   | `false`                           | Also create the platform-admin user and membership                                                 |
+| keycloak.createPlatformAdmin      | bool   | `false`                           | Also create the platform admin user and membership, and set `platform_admin`                       |
 | keycloak.platformAdminEmail       | string | `""`                              | Admin email; must match keycloak-bootstrap `users.admin.email` (defaults to admin@<global.domain>) |
 | keycloak.url                      | string | `"http://keycloak:8080/keycloak"` | Keycloak URL for API lookups; set it for an external or cross-namespace Keycloak                   |
 | keycloak.adminUsername            | string | `"admin"`                         | Master realm admin; must match keycloak-bootstrap `keycloak.adminUsername`                         |
@@ -1549,7 +1549,7 @@ entra:
   platformAdminEmail: "admin@yourorg.onmicrosoft.com" # Must exist in your Entra tenant
 ```
 
-The hook authenticates to Microsoft Graph API using the `graphClientId` / `graphClientSecret` keys of the `global.secrets.auth.entra` secret to look up the admin user's Entra Object ID. It waits for database migrations to complete and runs on every install and upgrade. Re-runs never create duplicates; they point the organization and the platform admin's user record at the IdP and make the admin an active `organization_owner` again (other organization roles are kept; project roles and project assignments in the organization are removed), but leave an existing organization's display name unchanged.
+The hook authenticates to Microsoft Graph API using the `graphClientId` / `graphClientSecret` keys of the `global.secrets.auth.entra` secret to look up the admin user's Entra Object ID. It waits up to five minutes for database migrations to complete, including, when `createPlatformAdmin` is on, the `users.platform_admin` column Auth Service adds when it starts, and runs on every install and upgrade. Helm counts that wait against `--timeout`, so pass `--timeout 10m` when Auth Service is slow to roll out. Re-runs never create duplicates; they point the organization and the platform admin's user record at the IdP and make the admin an active `organization_owner` again (other organization roles are kept; project roles and project assignments in the organization are removed) and set `platform_admin`, but leave an existing organization's display name unchanged.
 
 > **Note:** Unlike Keycloak, the `platformAdminEmail` must be explicitly set and must be an email that exists in your Microsoft Entra tenant (e.g., `user@yourorg.onmicrosoft.com` or `user@yourverifieddomain.com`).
 
@@ -1602,7 +1602,7 @@ keycloak:
   # url: "https://keycloak.your-domain.com" # Only for an external or cross-namespace Keycloak
 ```
 
-The hook looks up the admin in Keycloak by email, using the `keycloak.adminUsername` and `keycloak.adminPasswordSecret` credentials. It waits for database migrations to complete and runs on every install and upgrade. Re-runs never create duplicates; they point the organization and the platform admin's user record at the IdP and make the admin an active `organization_owner` again (other organization roles are kept; project roles and project assignments in the organization are removed), but leave an existing organization's display name unchanged.
+The hook looks up the admin in Keycloak by email, using the `keycloak.adminUsername` and `keycloak.adminPasswordSecret` credentials. It waits up to five minutes for database migrations to complete, including, when `createPlatformAdmin` is on, the `users.platform_admin` column Auth Service adds when it starts, and runs on every install and upgrade. Helm counts that wait against `--timeout`, so pass `--timeout 10m` when Auth Service is slow to roll out. Re-runs never create duplicates; they point the organization and the platform admin's user record at the IdP and make the admin an active `organization_owner` again (other organization roles are kept; project roles and project assignments in the organization are removed) and set `platform_admin`, but leave an existing organization's display name unchanged.
 
 ## Environment-Specific Configurations
 

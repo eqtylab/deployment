@@ -122,7 +122,7 @@ wait_for_platform() {
   print_warn "Platform components are starting up"
 }
 
-# Wait for migrations and verify required database tables exist
+# Wait for migrations and verify required database tables and columns exist
 ensure_database_ready() {
   print_warn "Ensuring database is ready..."
 
@@ -157,8 +157,13 @@ ensure_database_ready() {
     done
 
     if [ "$all_exist" = true ]; then
-      print_info "Database schema is ready"
-      return 0
+      local has_platform_admin
+      has_platform_admin=$(run_psql_scalar "SELECT EXISTS (SELECT FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'platform_admin');" 2>/dev/null || true)
+      if [ "$has_platform_admin" = "t" ]; then
+        print_info "Database schema is ready"
+        return 0
+      fi
+      echo "Column users.platform_admin does not exist yet..."
     fi
 
     if [ "$attempt" -lt $retries ]; then
@@ -167,7 +172,7 @@ ensure_database_ready() {
     fi
   done
 
-  print_error "Database may not be fully initialized after $retries attempts"
+  print_error "Required tables or columns still missing after $retries attempts; check the auth-service and governance-service migrations. A missing users.platform_admin column means the Auth Service image is older than these scripts"
   return 1
 }
 
@@ -189,9 +194,9 @@ upsert_org() {
   run_psql -c "SELECT id, name, display_name, idp_provider FROM organization WHERE id = $ORG_ID;"
 }
 
-# Create the platform admin user if missing, link it to the IdP account and make it an active
-# organization owner. Existing organization roles are kept; project roles and project assignments in
-# the organization are dropped because organization owners cannot hold them.
+# Create the platform admin user if missing, link it to the IdP account, make it an active
+# organization owner and set platform_admin. Existing organization roles are kept; project roles and
+# project assignments in the organization are dropped because organization owners cannot hold them.
 # Arguments: idp_user_id display_name given_name family_name
 upsert_admin() {
   local idp_user_id=$1 display_name=$2 given_name=$3 family_name=$4
@@ -234,12 +239,15 @@ upsert_admin() {
   run_psql -q -c "DELETE FROM user_project_assignments WHERE user_id = '$user_id' AND organization_id = $ORG_ID;"
   print_info "Ensured organization_owner membership"
 
+  run_psql -q -c "UPDATE users SET platform_admin = true, updated_at = NOW() WHERE id = '$user_id' AND NOT platform_admin;"
+  print_info "Ensured platform_admin"
+
   echo ""
   echo "Platform admin user:"
-  run_psql -c "SELECT id, email, display_name, idp_provider FROM users WHERE id = '$user_id';"
+  run_psql -c "SELECT id, email, display_name, idp_provider, platform_admin FROM users WHERE id = '$user_id';"
 }
 
-# Check the organization, admin user and owner membership the setup should have produced
+# Check the organization, admin user, owner membership and platform_admin flag the setup should have produced
 verify_db_records() {
   print_warn "Verifying database records..."
   local failed=false
@@ -263,6 +271,17 @@ verify_db_records() {
     print_info "Platform admin is an active organization_owner"
   else
     print_error "Platform admin is not an active organization_owner (count: ${owner_count:-unknown})"
+    failed=true
+  fi
+
+  local admin_count
+  admin_count=$(run_psql_scalar "SELECT COUNT(*) FROM users \
+    WHERE email = $(sql_lit "$ADMIN_EMAIL") AND idp_provider = $(sql_lit "$IDP_PROVIDER") \
+      AND idp_user_id <> '00000000-0000-0000-0000-000000000000' AND platform_admin;")
+  if [ "$admin_count" = "1" ]; then
+    print_info "Platform admin has platform_admin set"
+  else
+    print_error "Platform admin does not have platform_admin set (count: ${admin_count:-unknown})"
     failed=true
   fi
 

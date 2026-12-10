@@ -114,13 +114,17 @@ volumes:
 {{- end }}
 
 {{/*
-Init container that waits for the auth and governance migrations to create the tables the hook writes,
-and fails when they are still missing after the last attempt.
+Init container that waits for the auth and governance migrations to create the tables and columns the
+hook writes, and fails when they are still missing after the last attempt. Takes a dict:
+
+  root           the chart's root context
+  platformAdmin  whether the hook sets users.platform_admin, which adds that column to the wait
 */}}
 {{- define "guardian-platform.idpSetup.waitForSchema" -}}
+{{- $root := .root -}}
 - name: wait-for-schema
-  image: {{ include "guardian-platform.idpSetup.image" . }}
-  imagePullPolicy: {{ .Values.global.imagePullPolicy | default "IfNotPresent" }}
+  image: {{ include "guardian-platform.idpSetup.image" $root }}
+  imagePullPolicy: {{ $root.Values.global.imagePullPolicy | default "IfNotPresent" }}
   command: ["/bin/sh", "-c"]
   args:
     - |
@@ -149,8 +153,17 @@ and fails when they are still missing after the last attempt.
         done
 
         if [ "$ALL_EXIST" = "true" ]; then
+          {{- if .platformAdmin }}
+          HAS_PLATFORM_ADMIN=$(psql -X -tA -c "SELECT EXISTS (SELECT FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'platform_admin');")
+          if [ "$HAS_PLATFORM_ADMIN" = "t" ]; then
+            echo "All required tables and columns exist!"
+            exit 0
+          fi
+          echo "Column users.platform_admin does not exist yet..."
+          {{- else }}
           echo "All required tables exist!"
           exit 0
+          {{- end }}
         fi
 
         echo "Attempt $ATTEMPT/$MAX_ATTEMPTS - Waiting 10 seconds for migrations..."
@@ -158,12 +171,16 @@ and fails when they are still missing after the last attempt.
         ATTEMPT=$((ATTEMPT + 1))
       done
 
+      {{- if .platformAdmin }}
+      echo "ERROR: Required tables or columns still missing after $MAX_ATTEMPTS attempts; check the auth-service and governance-service migrations. A missing users.platform_admin column means the Auth Service image is older than this chart"
+      {{- else }}
       echo "ERROR: Required tables still missing after $MAX_ATTEMPTS attempts; check the auth-service and governance-service migrations"
+      {{- end }}
       exit 1
   env:
-    {{- include "guardian-platform.idpSetup.pgEnv" . | nindent 4 }}
-  {{- include "guardian-platform.idpSetup.securityContext" . | nindent 2 }}
-  {{- include "guardian-platform.idpSetup.volumeMounts" . | nindent 2 }}
+    {{- include "guardian-platform.idpSetup.pgEnv" $root | nindent 4 }}
+  {{- include "guardian-platform.idpSetup.securityContext" $root | nindent 2 }}
+  {{- include "guardian-platform.idpSetup.volumeMounts" $root | nindent 2 }}
 {{- end }}
 
 {{/*
@@ -228,9 +245,9 @@ upsert_org() {
   psql -X -c "SELECT id, name, display_name, idp_provider FROM organization WHERE id = $ORG_ID;"
 }
 
-# Create the platform admin user if missing, link it to the IdP account and make it an active
-# organization owner. Existing organization roles are kept; project roles and project assignments in
-# the organization are dropped because organization owners cannot hold them.
+# Create the platform admin user if missing, link it to the IdP account, make it an active
+# organization owner and set platform_admin. Existing organization roles are kept; project roles and
+# project assignments in the organization are dropped because organization owners cannot hold them.
 upsert_admin() {
   USER_ID=$(sql -c "SELECT id FROM users \
     WHERE email = $(lit "$ADMIN_EMAIL") \
@@ -269,7 +286,10 @@ upsert_admin() {
   sql -c "DELETE FROM user_project_assignments WHERE user_id = '$USER_ID' AND organization_id = $ORG_ID;"
   echo "Ensured organization_owner membership"
 
+  sql -c "UPDATE users SET platform_admin = true, updated_at = NOW() WHERE id = '$USER_ID' AND NOT platform_admin;"
+  echo "Ensured platform_admin"
+
   echo "Platform admin user:"
-  psql -X -c "SELECT id, email, display_name, idp_provider FROM users WHERE id = '$USER_ID';"
+  psql -X -c "SELECT id, email, display_name, idp_provider, platform_admin FROM users WHERE id = '$USER_ID';"
 }
 {{- end }}
