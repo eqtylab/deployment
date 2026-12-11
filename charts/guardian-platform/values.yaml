@@ -1891,7 +1891,10 @@ control-plane:
 
   # -- External Database Configuration
   # @default -- See values below
-  # The registry and audit store the Control Plane shares with the LLM Gateway
+  # The registry and audit store the Control Plane shares with the LLM Gateway.
+  # Each replica holds its pool (externalDatabase.pool.maxOpenConns, 16 by default)
+  # plus connections outside it; the Control Plane logs the total as pod_max_conns
+  # at startup
   externalDatabase:
     # -- DSN Secret Reference
     # @default -- See values below
@@ -1902,6 +1905,18 @@ control-plane:
       # -- Secret Key
       # @default -- `""` (auto-configured from global.secrets.database.keys.gatewayDsn, defaults to "gateway-dsn")
       key: ""
+    # -- Database Pool Limits
+    # @default -- See values below
+    # Per-pod connection pool limits; null leaves the Control Plane's own defaults
+    pool:
+      # -- Max Open Connections
+      # @default -- `null` (Control Plane default `16`)
+      # Passed as CONTROL_PLANE_DB_MAX_OPEN_CONNS when set; a whole number, at least 1
+      maxOpenConns: null
+      # -- Max Idle Connections
+      # @default -- `null` (Control Plane default `min(8, maxOpenConns)`)
+      # Passed as CONTROL_PLANE_DB_MAX_IDLE_CONNS when set; a whole number from 0 to maxOpenConns
+      maxIdleConns: null
 
   # =============================================================================
   # APPLICATION CONFIGURATION

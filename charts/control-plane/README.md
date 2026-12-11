@@ -223,12 +223,16 @@ Gateway's migrations create.
 
 ### Database Configuration
 
-| Key                                   | Type   | Default | Description                                                                                                   |
-| ------------------------------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------- |
-| externalDatabase.dsnSecretKeyRef.name | string | `""`    | Secret holding the gateway DSN (auto-configured from global.secrets.database.secretName)                      |
-| externalDatabase.dsnSecretKeyRef.key  | string | `""`    | Key holding the DSN (auto-configured from global.secrets.database.keys.gatewayDsn, defaults to `gateway-dsn`) |
+| Key                                   | Type   | Default | Description                                                                                                                  |
+| ------------------------------------- | ------ | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| externalDatabase.dsnSecretKeyRef.name | string | `""`    | Secret holding the gateway DSN (auto-configured from global.secrets.database.secretName)                                     |
+| externalDatabase.dsnSecretKeyRef.key  | string | `""`    | Key holding the DSN (auto-configured from global.secrets.database.keys.gatewayDsn, defaults to `gateway-dsn`)                |
+| externalDatabase.pool.maxOpenConns    | int    | `null`  | Per-pod database pool max open connections (`CONTROL_PLANE_DB_MAX_OPEN_CONNS`); `null` leaves the Control Plane default `16` |
+| externalDatabase.pool.maxIdleConns    | int    | `null`  | Per-pod database pool max idle connections (`CONTROL_PLANE_DB_MAX_IDLE_CONNS`); `null` leaves `min(8, maxOpenConns)`         |
 
 The Control Plane and the LLM Gateway share one database. The DSN names the host, database, and credentials, so the Control Plane reads no `global.postgresql` settings. URL-encode credentials that contain reserved URI characters.
+
+From Guardian Platform 1.4, each replica holds at most `externalDatabase.pool.maxOpenConns` (`CONTROL_PLANE_DB_MAX_OPEN_CONNS`) connections in its database pool, 16 by default; the chart passes one DSN, so a replica has one pool. Each replica also holds connections outside the pool: 4 for its background job locks, and those of its iroh resolver runs. The Control Plane logs the most a replica can hold, pool included, as `pod_max_conns` at startup; budget that many connections per replica. Count the most replicas that run at once: `replicaCount`, or `autoscaling.maxReplicas` with autoscaling on, plus the pods a rollout surges (the Deployment's default `maxSurge` of 25%, rounded up), and a stopping replica keeps its connections until its grace period ends. Together with the LLM Gateway's connections, the total must fit the Postgres server's `max_connections` less its reserved connections. To tune the pool limits, set `externalDatabase.pool.maxOpenConns` and (optionally) `externalDatabase.pool.maxIdleConns`. Control Plane images without the shared pool ignore both settings.
 
 ### Secret Configuration
 

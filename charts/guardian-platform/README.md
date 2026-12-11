@@ -863,6 +863,8 @@ Agent Gateway management API settings. See [control-plane/README.md](../control-
 | control-plane.enabled                                 | bool   | `false` | Enable the Control Plane                                                                    |
 | control-plane.replicaCount                            | int    | `2`     | Number of replicas                                                                          |
 | control-plane.ingress.enabled                         | bool   | `false` | Enable ingress                                                                              |
+| control-plane.externalDatabase.pool.maxOpenConns      | int    | `null`  | Per-pod DB pool max open connections (`null` leaves Control Plane default `16`)             |
+| control-plane.externalDatabase.pool.maxIdleConns      | int    | `null`  | Per-pod DB pool max idle connections (`null` leaves `min(8, maxOpenConns)`)                 |
 | control-plane.config.apiBasePath                      | string | `""`    | Serve the API under this prefix; set the ingress path and probe paths to match              |
 | control-plane.config.auth.enabled                     | bool   | `true`  | Enable authentication; reads the registration token secret from global.secrets.controlPlane |
 | control-plane.config.auth.bearer.enabled              | bool   | `true`  | Verify bearer tokens through the Auth Service; must match control-plane.config.auth.enabled |
