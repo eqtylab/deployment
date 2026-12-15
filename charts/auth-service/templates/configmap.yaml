@@ -17,7 +17,6 @@ data:
   AUTH_SERVICE_URL: {{ .Values.config.server.authServiceUrl | default (printf "http://%s:%s/api/v1/auth" (include "auth-service.fullname" .) (toString .Values.service.port)) | quote }}
   SWAGGER_ENABLED: "{{ .Values.config.server.swaggerEnabled }}"
   {{- if .Values.config.server.swaggerEnabled }}
-  SWAGGER_HOST: "{{ .Values.config.server.swaggerHost | default ((.Values.global).domain) | default "" }}"
   SWAGGER_BASE_PATH: "{{ .Values.config.server.swaggerBasePath | default "/authService" }}"
   {{- end }}
 

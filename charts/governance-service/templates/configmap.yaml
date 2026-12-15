@@ -16,7 +16,6 @@ data:
   SERVER_IDLE_TIMEOUT_SECONDS: "{{ .Values.config.server.idleTimeout }}"
   SWAGGER_ENABLED: "{{ .Values.config.server.swaggerEnabled }}"
   {{- if .Values.config.server.swaggerEnabled }}
-  SWAGGER_HOST: "{{ .Values.config.server.swaggerHost | default ((.Values.global).domain) | default "" }}"
   SWAGGER_BASE_PATH: "{{ .Values.config.server.swaggerBasePath | default "/governanceService" }}"
   {{- end }}
 

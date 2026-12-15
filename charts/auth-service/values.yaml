@@ -527,10 +527,6 @@ config:
     # @default -- `true`
     # Enable Swagger documentation
     swaggerEnabled: true
-    # -- Swagger Host
-    # @default -- `""` (auto-generated from global.domain)
-    # Only used when swaggerEnabled is true
-    swaggerHost: ""
     # -- Swagger Base Path
     # @default -- `/authService`
     # Only used when swaggerEnabled is true

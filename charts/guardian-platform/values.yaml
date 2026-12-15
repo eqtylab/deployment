@@ -1040,10 +1040,6 @@ auth-service:
       # @default -- `true`
       # Enable Swagger documentation
       swaggerEnabled: true
-      # -- Swagger Host
-      # @default -- `""` (auto-generated from global.domain)
-      # Only used when swaggerEnabled is true
-      swaggerHost: ""
       # -- Swagger Base Path
       # @default -- `/authService`
       # Only used when swaggerEnabled is true
@@ -3359,10 +3355,6 @@ governance-service:
       # @default -- `true`
       # Enable Swagger documentation
       swaggerEnabled: true
-      # -- Swagger Host
-      # @default -- `""` (auto-generated from global.domain)
-      # Only used when swaggerEnabled is true
-      swaggerHost: ""
       # -- Swagger Base Path
       # @default -- `/governanceService`
       # Only used when swaggerEnabled is true

@@ -221,7 +221,6 @@ From global values:
 Generated defaults:
 
 - Database host defaults to `{Release.Name}-postgresql` (co-deployed PostgreSQL)
-- Swagger host defaults to `global.domain`
 - Integration service URLs use internal cluster DNS (e.g., `http://{Release.Name}-integrity-service:3050`)
 - Public API base path defaults to `https://{global.domain}/governanceService` (when ingress is enabled)
 
@@ -453,7 +452,6 @@ All config values support global fallbacks when deployed via umbrella chart.
 | config.server.writeTimeout    | int    | `30`                   | Maximum time to write response (seconds)                  |
 | config.server.idleTimeout     | int    | `120`                  | Maximum idle time for connections (seconds)               |
 | config.server.swaggerEnabled  | bool   | `true`                 | Enable Swagger documentation                              |
-| config.server.swaggerHost     | string | `""`                   | Swagger host (auto-generated from global.domain)          |
 | config.server.swaggerBasePath | string | `"/governanceService"` | Swagger base path (only used when swaggerEnabled is true) |
 
 #### Storage Configuration

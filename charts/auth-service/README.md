@@ -230,7 +230,6 @@ From global values:
 Generated defaults:
 
 - Database host defaults to `{Release.Name}-postgresql` (co-deployed PostgreSQL)
-- Swagger host defaults to `global.domain`
 - Integration service URLs use internal cluster DNS (e.g., `http://{Release.Name}-integrity-service:3050`)
 
 ## Values
@@ -462,7 +461,6 @@ When the umbrella chart creates the platform Secrets (`global.secrets.create`), 
 | config.server.authServiceUrl  | string | `""`             | Internal URL for self-reference (auto-generated: `http://{fullname}:{service.port}/api/v1/auth`) |
 | config.server.environment     | string | `""`             | Environment (auto-configured from global.environmentType)                                        |
 | config.server.swaggerEnabled  | bool   | `true`           | Enable Swagger documentation                                                                     |
-| config.server.swaggerHost     | string | `""`             | Swagger host (auto-configured from global.domain)                                                |
 | config.server.swaggerBasePath | string | `"/authService"` | Swagger base path (only used when swaggerEnabled is true)                                        |
 
 #### Auth Service Secrets
