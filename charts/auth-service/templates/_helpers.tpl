@@ -135,6 +135,23 @@ settings at render time.
 {{- fail (printf "config.trustedProxyCIDRs entry %q is not an IPv4 or IPv6 CIDR or address" $entry) -}}
 {{- end -}}
 {{- end -}}
+{{- $dbPool := (.Values.externalDatabase).pool | default dict -}}
+{{- $dbMaxOpenSet := not (kindIs "invalid" $dbPool.maxOpenConns) -}}
+{{- if $dbMaxOpenSet -}}
+{{- if or (not (has (kindOf $dbPool.maxOpenConns) (list "int" "int64" "float64"))) (ne (float64 $dbPool.maxOpenConns) (float64 (int $dbPool.maxOpenConns))) (lt (int $dbPool.maxOpenConns) 1) -}}
+{{- fail (printf "externalDatabase.pool.maxOpenConns must be a whole number, at least 1 (got %v)" $dbPool.maxOpenConns) -}}
+{{- end -}}
+{{- end -}}
+{{- $dbMaxIdleSet := not (kindIs "invalid" $dbPool.maxIdleConns) -}}
+{{- if $dbMaxIdleSet -}}
+{{- if or (not (has (kindOf $dbPool.maxIdleConns) (list "int" "int64" "float64"))) (ne (float64 $dbPool.maxIdleConns) (float64 (int $dbPool.maxIdleConns))) (lt (int $dbPool.maxIdleConns) 0) -}}
+{{- fail (printf "externalDatabase.pool.maxIdleConns must be a whole number, at least 0 (got %v)" $dbPool.maxIdleConns) -}}
+{{- end -}}
+{{- $effectiveMaxOpen := ternary (int $dbPool.maxOpenConns) 16 $dbMaxOpenSet -}}
+{{- if gt (int $dbPool.maxIdleConns) $effectiveMaxOpen -}}
+{{- fail (printf "externalDatabase.pool.maxIdleConns (%d) must not exceed externalDatabase.pool.maxOpenConns (%d)" (int $dbPool.maxIdleConns) $effectiveMaxOpen) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

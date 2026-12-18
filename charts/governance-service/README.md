@@ -371,8 +371,12 @@ When deployed via the umbrella chart, these global values are automatically used
 | externalDatabase.sslMode                   | string | `""`                | SSL mode (auto-configured from global.postgresql.sslMode, defaults to "disable"). Options: disable, require, verify-ca, verify-full |
 | externalDatabase.passwordSecretKeyRef.name | string | `""`                | Secret name (auto-configured from global.secrets.database.secretName)                                                               |
 | externalDatabase.passwordSecretKeyRef.key  | string | `""`                | Secret key name for password (auto-configured from global.secrets.database.keys.password, default "password")                       |
+| externalDatabase.pool.maxOpenConns         | int    | `null`              | Per-pod database pool max open connections (`DB_MAX_OPEN_CONNS`); `null` leaves the Governance Service default `16`                 |
+| externalDatabase.pool.maxIdleConns         | int    | `null`              | Per-pod database pool max idle connections (`DB_MAX_IDLE_CONNS`); `null` leaves `min(8, maxOpenConns)`                              |
 | migrations.runAtStartup                    | bool   | `true`              | Run database migrations automatically at startup                                                                                    |
 | migrations.path                            | string | `"/app/migrations"` | Path to migration files within the container                                                                                        |
+
+Each replica holds at most `externalDatabase.pool.maxOpenConns` (`DB_MAX_OPEN_CONNS`) connections in its database pool, 16 by default. Governance Service and Auth Service share one Postgres database, so budget their combined connections across replicas and rollout surge (`replicaCount`, or `autoscaling.maxReplicas` with autoscaling on, plus surge) within Postgres `max_connections` less reserved connections. To tune the pool limits, set `externalDatabase.pool.maxOpenConns` and (optionally) `externalDatabase.pool.maxIdleConns`. Governance Service images that do not read these variables ignore both settings.
 
 ### Secret Configuration
 

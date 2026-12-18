@@ -840,6 +840,8 @@ Authentication and authorization service settings. See [auth-service/README.md](
 | ------------------------------------------------------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | auth-service.enabled                                                | bool   | `true`     | Enable Auth Service                                                                                                                                  |
 | auth-service.replicaCount                                           | int    | `2`        | Number of replicas                                                                                                                                   |
+| auth-service.externalDatabase.pool.maxOpenConns                     | int    | `null`     | Per-pod DB pool max open connections (`null` leaves Auth Service default `16`)                                                                       |
+| auth-service.externalDatabase.pool.maxIdleConns                     | int    | `null`     | Per-pod DB pool max idle connections (`null` leaves `min(8, maxOpenConns)`)                                                                          |
 | auth-service.config.idp.provider                                    | string | `""`       | IDP provider: auth0, entra, or keycloak; other values fail the render (auto-configured from global.secrets.auth.provider; REQUIRED when it is unset) |
 | auth-service.config.keyManagement.provider                          | string | `""`       | Key management provider (auto-configured from global.secrets.keyManagement.provider)                                                                 |
 | auth-service.config.trustedProxyCIDRs                               | string | `""`       | Comma-separated CIDRs or addresses of an ingress that can't send the relay secret; list only addresses no other workload can have                    |
@@ -947,13 +949,15 @@ VirusTotal shares submitted files with its partners.
 
 Backend API service settings. See [governance-service/README.md](../governance-service/README.md) for complete documentation.
 
-| Key                                       | Type   | Default | Description                                            |
-| ----------------------------------------- | ------ | ------- | ------------------------------------------------------ |
-| governance-service.enabled                | bool   | `true`  | Enable Governance Service                              |
-| governance-service.replicaCount           | int    | `2`     | Number of replicas                                     |
-| governance-service.ingress.enabled        | bool   | `false` | Enable ingress                                         |
-| governance-service.config.storageProvider | string | `""`    | Storage provider (**REQUIRED**: aws_s3/azure_blob/gcs) |
-| governance-service.autoscaling.enabled    | bool   | `false` | Enable horizontal pod autoscaling                      |
+| Key                                                   | Type   | Default | Description                                                                          |
+| ----------------------------------------------------- | ------ | ------- | ------------------------------------------------------------------------------------ |
+| governance-service.enabled                            | bool   | `true`  | Enable Governance Service                                                            |
+| governance-service.replicaCount                       | int    | `2`     | Number of replicas                                                                   |
+| governance-service.ingress.enabled                    | bool   | `false` | Enable ingress                                                                       |
+| governance-service.externalDatabase.pool.maxOpenConns | int    | `null`  | Per-pod DB pool max open connections (`null` leaves Governance Service default `16`) |
+| governance-service.externalDatabase.pool.maxIdleConns | int    | `null`  | Per-pod DB pool max idle connections (`null` leaves `min(8, maxOpenConns)`)          |
+| governance-service.config.storageProvider             | string | `""`    | Storage provider (**REQUIRED**: aws_s3/azure_blob/gcs)                               |
+| governance-service.autoscaling.enabled                | bool   | `false` | Enable horizontal pod autoscaling                                                    |
 
 ### Guardian Configuration
 

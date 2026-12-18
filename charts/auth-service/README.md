@@ -396,8 +396,12 @@ Governance Service.
 | externalDatabase.sslMode                   | string | `""`                         | SSL mode (auto-configured from global.postgresql.sslMode, defaults to "disable"). Options: disable, require, verify-ca, verify-full |
 | externalDatabase.passwordSecretKeyRef.name | string | `""`                         | Secret name containing database password                                                                                            |
 | externalDatabase.passwordSecretKeyRef.key  | string | `""`                         | Secret key name for password                                                                                                        |
+| externalDatabase.pool.maxOpenConns         | int    | `null`                       | Per-pod database pool max open connections (`DB_MAX_OPEN_CONNS`); `null` leaves the Auth Service default `16`                       |
+| externalDatabase.pool.maxIdleConns         | int    | `null`                       | Per-pod database pool max idle connections (`DB_MAX_IDLE_CONNS`); `null` leaves `min(8, maxOpenConns)`                              |
 | migrations.runAtStartup                    | bool   | `true`                       | Run database migrations automatically at startup                                                                                    |
 | migrations.path                            | string | `"/pkg/database/migrations"` | Path to migration files                                                                                                             |
+
+Each replica holds at most `externalDatabase.pool.maxOpenConns` (`DB_MAX_OPEN_CONNS`) connections in its database pool, 16 by default. Auth Service and Governance Service share one Postgres database, so budget their combined connections across replicas and rollout surge (`replicaCount`, or `autoscaling.maxReplicas` with autoscaling on, plus surge) within Postgres `max_connections` less reserved connections. To tune the pool limits, set `externalDatabase.pool.maxOpenConns` and (optionally) `externalDatabase.pool.maxIdleConns`. Auth Service images that do not read these variables ignore both settings.
 
 ### Secret Configuration
 
