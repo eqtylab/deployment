@@ -124,17 +124,29 @@ jobs:
 
       - name: Template supported install paths
         run: |
+          # The chart has no default storage type. Renders without an identity
+          # provider example, which sets one, need it here.
+          storage_args=(
+            --set governance-service.config.storageProvider=gcs
+            --set integrity-service.config.integrityAppBlobStoreType=gcs
+          )
           optional_args=()
           if [ -d charts/eqty-pdfgen ]; then
             optional_args+=(--set 'eqty-pdfgen.enabled=true')
+          fi
+          if [ -d charts/eqty-skill-scanner ]; then
+            optional_args+=(--set 'eqty-skill-scanner.enabled=true')
           fi
           if [ -f charts/guardian-platform/examples/values-gateway.yaml ]; then
             optional_args+=(--values charts/guardian-platform/examples/values-gateway.yaml)
           fi
 
-          helm template guardian-platform charts/guardian-platform >/dev/null
+          helm template guardian-platform charts/guardian-platform \
+            "${storage_args[@]}" \
+            >/dev/null
           if [ "${#optional_args[@]}" -gt 0 ]; then
             helm template guardian-platform charts/guardian-platform \
+              "${storage_args[@]}" \
               "${optional_args[@]}" \
               >/dev/null
           fi
@@ -155,9 +167,15 @@ jobs:
 
       - name: Template registry override paths
         run: |
-          template_args=()
+          template_args=(
+            --set governance-service.config.storageProvider=gcs
+            --set integrity-service.config.integrityAppBlobStoreType=gcs
+          )
           if [ -d charts/eqty-pdfgen ]; then
             template_args+=(--set 'eqty-pdfgen.enabled=true')
+          fi
+          if [ -d charts/eqty-skill-scanner ]; then
+            template_args+=(--set 'eqty-skill-scanner.enabled=true')
           fi
           if [ -f charts/guardian-platform/examples/values-gateway.yaml ]; then
             template_args+=(--values charts/guardian-platform/examples/values-gateway.yaml)
@@ -178,6 +196,9 @@ jobs:
           grep -q 'registry.customer.example/eqtylab/integrity-service' /tmp/repository-prefix-override.yaml
           if [ -d charts/eqty-pdfgen ]; then
             grep -q 'registry.customer.example/eqtylab/eqty-pdfgen' /tmp/repository-prefix-override.yaml
+          fi
+          if [ -d charts/eqty-skill-scanner ]; then
+            grep -q 'registry.customer.example/eqtylab/eqty-skill-scanner' /tmp/repository-prefix-override.yaml
           fi
           grep -q 'registry.customer.example/eqtylab/control-plane' /tmp/repository-prefix-override.yaml
           grep -q 'registry.customer.example/eqtylab/llm-gateway' /tmp/repository-prefix-override.yaml
@@ -250,6 +271,9 @@ jobs:
               charts=(auth-service)
               if [ "$(yq '.charts.eqtyPdfgen.name // ""' "$manifest")" = "eqty-pdfgen" ]; then
                 charts+=(eqty-pdfgen)
+              fi
+              if [ "$(yq '.charts.eqtySkillScanner.name // ""' "$manifest")" = "eqty-skill-scanner" ]; then
+                charts+=(eqty-skill-scanner)
               fi
               charts+=(governance-service guardian integrity-service)
               if [ "$(yq '.charts.controlPlane.name // ""' "$manifest")" = "control-plane" ]; then
