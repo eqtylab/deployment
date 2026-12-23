@@ -143,6 +143,9 @@ jobs:
           if [ "$(yq '.charts.eqtyPdfgen.name // ""' "$MANIFEST")" = "eqty-pdfgen" ]; then
             services+=(eqtyPdfgen)
           fi
+          if [ "$(yq '.charts.eqtySkillScanner.name // ""' "$MANIFEST")" = "eqty-skill-scanner" ]; then
+            services+=(eqtySkillScanner)
+          fi
           if [ "$(yq '.charts.controlPlane.name // ""' "$MANIFEST")" = "control-plane" ]; then
             services+=(controlPlane)
           fi
@@ -166,6 +169,9 @@ jobs:
           charts=(auth-service)
           if [ "$(yq '.charts.eqtyPdfgen.name // ""' "$MANIFEST")" = "eqty-pdfgen" ]; then
             charts+=(eqty-pdfgen)
+          fi
+          if [ "$(yq '.charts.eqtySkillScanner.name // ""' "$MANIFEST")" = "eqty-skill-scanner" ]; then
+            charts+=(eqty-skill-scanner)
           fi
           charts+=(governance-service guardian integrity-service)
           if [ "$(yq '.charts.controlPlane.name // ""' "$MANIFEST")" = "control-plane" ]; then
@@ -215,6 +221,9 @@ jobs:
           if [ "$(yq '.charts.eqtyPdfgen.name // ""' "$MANIFEST")" = "eqty-pdfgen" ]; then
             charts+=(charts/eqty-pdfgen)
           fi
+          if [ "$(yq '.charts.eqtySkillScanner.name // ""' "$MANIFEST")" = "eqty-skill-scanner" ]; then
+            charts+=(charts/eqty-skill-scanner)
+          fi
           charts+=(charts/governance-service charts/guardian charts/integrity-service)
           if [ "$(yq '.charts.controlPlane.name // ""' "$MANIFEST")" = "control-plane" ]; then
             charts+=(charts/control-plane)
@@ -228,9 +237,16 @@ jobs:
             helm lint "$chart"
           done
 
-          template_args=()
+          # The chart has no default storage type, so every render needs one.
+          template_args=(
+            --set governance-service.config.storageProvider=gcs
+            --set integrity-service.config.integrityAppBlobStoreType=gcs
+          )
           if [ "$(yq '.charts.eqtyPdfgen.name // ""' "$MANIFEST")" = "eqty-pdfgen" ]; then
             template_args+=(--set 'eqty-pdfgen.enabled=true')
+          fi
+          if [ "$(yq '.charts.eqtySkillScanner.name // ""' "$MANIFEST")" = "eqty-skill-scanner" ]; then
+            template_args+=(--set 'eqty-skill-scanner.enabled=true')
           fi
           if [ "$(yq '.charts.llmGateway.name // ""' "$MANIFEST")" = "llm-gateway" ]; then
             template_args+=(--values charts/guardian-platform/examples/values-gateway.yaml)
@@ -324,6 +340,9 @@ jobs:
           charts=(auth-service)
           if [ "$(yq '.charts.eqtyPdfgen.name // ""' "$MANIFEST")" = "eqty-pdfgen" ]; then
             charts+=(eqty-pdfgen)
+          fi
+          if [ "$(yq '.charts.eqtySkillScanner.name // ""' "$MANIFEST")" = "eqty-skill-scanner" ]; then
+            charts+=(eqty-skill-scanner)
           fi
           charts+=(governance-service guardian integrity-service)
           if [ "$(yq '.charts.controlPlane.name // ""' "$MANIFEST")" = "control-plane" ]; then
@@ -419,7 +438,10 @@ jobs:
           test -f "/tmp/package-check/guardian-platform-v${VERSION}/chart-digests.yaml"
           python -B scripts/release/custody_distribution.py verify-package "/tmp/package-check/guardian-platform-v${VERSION}"
           umbrella_package="$(yq '.charts.guardian-platform.package' dist/chart-digests.yaml)"
-          helm template guardian-platform "dist/charts/${umbrella_package}" >/dev/null
+          helm template guardian-platform "dist/charts/${umbrella_package}" \
+            --set governance-service.config.storageProvider=gcs \
+            --set integrity-service.config.integrityAppBlobStoreType=gcs \
+            >/dev/null
 
       - name: Attest release packages
         if: steps.release.outputs.publish == 'true'
