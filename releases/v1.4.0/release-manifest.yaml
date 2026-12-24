@@ -1,0 +1,120 @@
+platform:
+  name: guardian-platform
+  version: 1.4.0
+  releaseType: stable
+  releaseDate: "2026-12-23"
+  kubernetesMinimumVersion: "1.29"
+  architecture: linux/amd64
+sources:
+  guardian:
+    repository: eqtylab/guardian
+    ref: 235250c1c58a5b7b3c591c46d0133c8caa772511
+  infrastructure:
+    repository: eqtylab/guardian-infrastructure
+    ref: "ed6271956d84a45eca88a8a78025236ceb31c301"
+images:
+  authService:
+    repository: ghcr.io/eqtylab/auth-service
+    tag: 1.4.0
+    digest: "sha256:4eb9b65677ac857a920abe2b3f42c9b399052f05fd2af99bcf54fc7824c176f2"
+    sourceSha: "235250c1c58a5b7b3c591c46d0133c8caa772511"
+    metadataArtifact: image-metadata-auth-service
+  governanceService:
+    repository: ghcr.io/eqtylab/governance-service
+    tag: 1.4.0
+    digest: "sha256:312a7470e406a2078a93847c9c65c63bdd69bd96af1d36587d160e109cfaf100"
+    sourceSha: "235250c1c58a5b7b3c591c46d0133c8caa772511"
+    metadataArtifact: image-metadata-governance-service
+  guardian:
+    repository: ghcr.io/eqtylab/guardian
+    tag: 1.4.0
+    digest: "sha256:450926dd6fc2ae51cb1dad5154de7a1e601933f6dfa8ab65f6803111294975ed"
+    sourceSha: "235250c1c58a5b7b3c591c46d0133c8caa772511"
+    metadataArtifact: image-metadata-studio
+  integrityService:
+    repository: ghcr.io/eqtylab/integrity-service
+    tag: 1.4.0
+    digest: "sha256:e2d1cfb3e753ec70e270b1700016462644412eee853b9231d42ac3df1d9d5c64"
+    sourceSha: "235250c1c58a5b7b3c591c46d0133c8caa772511"
+    metadataArtifact: image-metadata-integrity-service
+  eqtyPdfgen:
+    repository: ghcr.io/eqtylab/eqty-pdfgen
+    tag: 1.4.0
+    digest: "sha256:d956cea037a6e93153b08ca1f4b7a794a21e82532d157f4e7a0d226580efc8d4"
+    sourceSha: "235250c1c58a5b7b3c591c46d0133c8caa772511"
+    metadataArtifact: image-metadata-pdfgen
+  eqtySkillScanner:
+    repository: ghcr.io/eqtylab/eqty-skill-scanner
+    tag: 1.4.0
+    digest: "sha256:d5803d1e066ba991f0ea7b3618277fb66cc894e7031665ad4661d558a5493c9a"
+    sourceSha: "235250c1c58a5b7b3c591c46d0133c8caa772511"
+    metadataArtifact: image-metadata-skill-scanner
+  llmGateway:
+    repository: ghcr.io/eqtylab/llm-gateway
+    tag: 1.4.0
+    digest: "sha256:bb0c4eacbfefce90e57311303453f18754829d246384c625d133cda2e5d06614"
+    sourceSha: "235250c1c58a5b7b3c591c46d0133c8caa772511"
+    metadataArtifact: image-metadata-llm-gateway
+  controlPlane:
+    repository: ghcr.io/eqtylab/control-plane
+    tag: 1.4.0
+    digest: "sha256:511be6b9e857ed3edfa846887a6d05f683928af9b808b234c2220247ce5c5731"
+    sourceSha: "235250c1c58a5b7b3c591c46d0133c8caa772511"
+    metadataArtifact: image-metadata-control-plane
+charts:
+  authService:
+    name: auth-service
+    version: 1.4.0
+    oci: oci://ghcr.io/eqtylab/charts/auth-service
+  governanceService:
+    name: governance-service
+    version: 1.4.0
+    oci: oci://ghcr.io/eqtylab/charts/governance-service
+  guardian:
+    name: guardian
+    version: 1.4.0
+    oci: oci://ghcr.io/eqtylab/charts/guardian
+  integrityService:
+    name: integrity-service
+    version: 1.4.0
+    oci: oci://ghcr.io/eqtylab/charts/integrity-service
+  eqtyPdfgen:
+    name: eqty-pdfgen
+    version: 1.4.0
+    oci: oci://ghcr.io/eqtylab/charts/eqty-pdfgen
+  eqtySkillScanner:
+    name: eqty-skill-scanner
+    version: 1.4.0
+    oci: oci://ghcr.io/eqtylab/charts/eqty-skill-scanner
+  controlPlane:
+    name: control-plane
+    version: 1.4.0
+    oci: oci://ghcr.io/eqtylab/charts/control-plane
+  llmGateway:
+    name: llm-gateway
+    version: 1.4.0
+    oci: oci://ghcr.io/eqtylab/charts/llm-gateway
+  guardianPlatform:
+    name: guardian-platform
+    version: 1.4.0
+    oci: oci://ghcr.io/eqtylab/charts/guardian-platform
+validation:
+  required: true
+  mode: manual
+  identityProvider: keycloak
+  database: external-postgres
+  evidence:
+    status: approved
+    recordedIn: infrastructure-release-pr
+    reviewer: "captjt"
+    reviewedAt: "2026-12-23T18:01:01Z"
+docs:
+  provider: self-hosted
+  version: v1.4.0
+  state: beta
+  default: false
+  sourceRepository: eqtylab/guardian
+  sourceFormat: static-site
+  sourceCommit: 09ec5335f8f2e84d88c510a67e13462fb536827e
+  snapshotTag: docs/v1.4.0
+  workflowRunUrl: https://github.com/eqtylab/guardian/actions/runs/51460382393

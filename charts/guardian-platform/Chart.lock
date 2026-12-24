@@ -1,33 +1,33 @@
 dependencies:
 - name: auth-service
   repository: file://../auth-service
-  version: 1.3.0
+  version: 1.4.0
 - name: control-plane
   repository: file://../control-plane
-  version: 1.3.0
+  version: 1.4.0
 - name: eqty-pdfgen
   repository: file://../eqty-pdfgen
-  version: 1.3.0
+  version: 1.4.0
 - name: eqty-skill-scanner
   repository: file://../eqty-skill-scanner
-  version: 1.3.0
+  version: 1.4.0
 - name: governance-service
   repository: file://../governance-service
-  version: 1.3.0
+  version: 1.4.0
 - name: guardian
   repository: file://../guardian
-  version: 1.3.0
+  version: 1.4.0
 - name: integrity-service
   repository: file://../integrity-service
-  version: 1.3.0
+  version: 1.4.0
 - name: llm-gateway
   repository: file://../llm-gateway
-  version: 1.3.0
+  version: 1.4.0
 - name: kubernetes-ingress
   repository: oci://ghcr.io/haproxytech/helm-charts
   version: 1.56.4
 - name: postgresql
   repository: oci://registry-1.docker.io/bitnamicharts
   version: 18.1.15
-digest: sha256:f3381648fc6a56e566d3bd81387047aa7f7fa3af4bf94695d939430c8ea0dd76
-generated: "2026-11-25T14:59:42.216032-05:00"
+digest: sha256:dd228a442caf2da1a44b9a46ea6f007fb3a1b2ec4b0bba8b4e725183af0a284d
+generated: "2026-12-23T16:21:14.912350518Z"
